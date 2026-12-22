@@ -1,5 +1,6 @@
 import type { LengthFilter, Muzmur } from "../types";
 import type { Strings } from "../i18n";
+import type { DownloadsState } from "../hooks/useDownloads";
 
 interface MuzmurListProps {
   t: Strings;
@@ -10,6 +11,7 @@ interface MuzmurListProps {
   lengthFilter: LengthFilter;
   onLengthFilterChange: (f: LengthFilter) => void;
   onSelectMuzmur: (m: Muzmur) => void;
+  downloads: DownloadsState;
 }
 
 export function MuzmurList({
@@ -21,6 +23,7 @@ export function MuzmurList({
   lengthFilter,
   onLengthFilterChange,
   onSelectMuzmur,
+  downloads,
 }: MuzmurListProps) {
   const filters: { id: LengthFilter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -104,41 +107,71 @@ export function MuzmurList({
         </div>
       ) : (
         <ul class="muzmur-list" role="list">
-          {muzmurs.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                class="muzmur-row"
-                onClick={() => onSelectMuzmur(m)}
-              >
-                <div class="muzmur-row-main">
-                  <span class="muzmur-title">{m.title}</span>
-                  {m.refrain[0] && (
-                    <span class="muzmur-preview">{m.refrain[0]}</span>
-                  )}
-                </div>
-                <div class="muzmur-row-meta">
-                  <span class={`length-badge ${m.length}`}>
-                    {m.length === "short" ? t.shortLabel : t.longLabel}
-                  </span>
-                  <svg
-                    class="row-chevron"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M9 18l6-6-6-6" />
-                  </svg>
-                </div>
-              </button>
-            </li>
-          ))}
+          {muzmurs.map((m) => {
+            const downloaded = downloads.isDownloaded(m);
+            const activeDl = downloads.activeDownloads[m.id];
+
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  class="muzmur-row"
+                  onClick={() => onSelectMuzmur(m)}
+                >
+                  <div class="muzmur-row-main">
+                    <span class="muzmur-title">{m.title}</span>
+                    {m.refrain[0] && (
+                      <span class="muzmur-preview">{m.refrain[0]}</span>
+                    )}
+                  </div>
+                  <div class="muzmur-row-meta">
+                    {activeDl ? (
+                      <span class="dl-status-pill downloading">
+                        {Math.round(activeDl.progress * 100)}%
+                      </span>
+                    ) : downloaded ? (
+                      <span
+                        class="dl-status-icon downloaded"
+                        title={t.downloaded}
+                        aria-label={t.downloaded}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M20 6L9 17l-5-5" />
+                        </svg>
+                      </span>
+                    ) : null}
+                    <span class={`length-badge ${m.length}`}>
+                      {m.length === "short" ? t.shortLabel : t.longLabel}
+                    </span>
+                    <svg
+                      class="row-chevron"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 18l6-6-6-6" />
+                    </svg>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </main>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import type { Catalog, Language, LengthFilter, Muzmur, ThemeMode } from "./types";
 import { translations } from "./i18n";
 import {
@@ -6,12 +6,18 @@ import {
   normalizeAmharicForSearch,
   sortMuzmursAmharic,
 } from "./utils/amharic";
+import {
+  getCachedCatalog,
+  requestPersistentStorage,
+  saveCachedCatalog,
+} from "./utils/db";
 import { TopBar } from "./components/TopBar";
 import { MuzmurList } from "./components/MuzmurList";
 import { LyricsView } from "./components/LyricsView";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { FullPlayer } from "./components/FullPlayer";
 import { usePlayer } from "./hooks/usePlayer";
+import { useDownloads } from "./hooks/useDownloads";
 
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
@@ -46,6 +52,9 @@ export function App() {
     readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
   );
   const [fontSize, setFontSize] = useState<number>(readStoredFontSize);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
 
   const [muzmurs, setMuzmurs] = useState<Muzmur[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +71,24 @@ export function App() {
 
   const t = translations[language];
   const player = usePlayer(muzmurs, t.appName);
+  const downloads = useDownloads(muzmurs, isOnline);
+
+  // Request persistent storage so the browser keeps cached audio & data
+  useEffect(() => {
+    void requestPersistentStorage();
+  }, []);
+
+  // Track online / offline state
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   // Apply theme to document root & meta theme-color
   useEffect(() => {
@@ -116,24 +143,58 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const loadCatalog = async () => {
-    setLoading(true);
-    setError(false);
+  const loadCatalog = useCallback(async (quiet = false) => {
+    let hasCached = false;
+    if (!quiet) {
+      setLoading(true);
+      setError(false);
+      const cached = await getCachedCatalog();
+      if (cached && Array.isArray(cached.muzmurs) && cached.muzmurs.length > 0) {
+        setMuzmurs(sortMuzmursAmharic(cached.muzmurs));
+        setLoading(false);
+        hasCached = true;
+      }
+    }
+
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}catalog.json`);
+      const res = await fetch(`${import.meta.env.BASE_URL}catalog.json`, {
+        cache: "no-cache",
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Catalog = await res.json();
       setMuzmurs(sortMuzmursAmharic(data.muzmurs ?? []));
+      setError(false);
+      void saveCachedCatalog(data);
     } catch {
-      setError(true);
+      if (!hasCached && !quiet) {
+        setError(true);
+      }
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadCatalog();
-  }, []);
+    void loadCatalog(false);
+  }, [loadCatalog]);
+
+  // Quietly check for catalog updates whenever the device comes back online
+  useEffect(() => {
+    if (isOnline && muzmurs.length > 0) {
+      void loadCatalog(true);
+    }
+  }, [isOnline, loadCatalog]);
+
+  // Auto-download audio on first play when online
+  const handlePlayMuzmur = useCallback(
+    (m: Muzmur) => {
+      player.playMuzmur(m);
+      if (isOnline && m.audio && !downloads.isDownloaded(m)) {
+        void downloads.downloadMuzmur(m);
+      }
+    },
+    [player, isOnline, downloads]
+  );
 
   // Precompute normalized search strings once when catalog loads
   const searchIndex = useMemo(() => {
@@ -184,6 +245,12 @@ export function App() {
         onBack={closeMuzmur}
       />
 
+      {!isOnline && (
+        <div class="offline-banner" role="status">
+          {t.offlineBanner}
+        </div>
+      )}
+
       {loading ? (
         <main class="page-container">
           <div class="status-box">{t.loading}</div>
@@ -192,7 +259,7 @@ export function App() {
         <main class="page-container">
           <div class="status-box">
             <p class="empty-hint">{t.loadError}</p>
-            <button type="button" class="primary-btn" onClick={loadCatalog}>
+            <button type="button" class="primary-btn" onClick={() => loadCatalog(false)}>
               {t.retry}
             </button>
           </div>
@@ -205,7 +272,9 @@ export function App() {
           onFontSizeChange={setFontSize}
           isCurrentTrack={player.currentMuzmur?.id === selectedMuzmur.id}
           isPlaying={player.isPlaying}
-          onPlayMuzmur={player.playMuzmur}
+          onPlayMuzmur={handlePlayMuzmur}
+          downloads={downloads}
+          isOnline={isOnline}
         />
       ) : (
         <MuzmurList
@@ -217,6 +286,7 @@ export function App() {
           lengthFilter={lengthFilter}
           onLengthFilterChange={setLengthFilter}
           onSelectMuzmur={openMuzmur}
+          downloads={downloads}
         />
       )}
 

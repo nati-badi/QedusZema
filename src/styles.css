@@ -834,3 +834,108 @@ input {
     transition: none;
   }
 }
+
+/* ===== Stage 4: Offline & Downloads ===== */
+
+.offline-banner {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--sky-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 8px 16px;
+}
+
+.downloads-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.downloads-summary {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.downloads-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dl-action-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dl-action-btn.primary {
+  background: var(--sky-fill);
+  color: var(--on-sky);
+  border-color: transparent;
+}
+
+.dl-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sky-text);
+}
+
+.dl-status-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--sky-text);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.lyrics-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--sky-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lyrics-dl-btn.downloaded {
+  color: var(--text-muted);
+}
+
+.lyrics-dl-btn.downloading {
+  border-color: var(--sky-fill);
+  color: var(--sky-text);
+}
+
+.lyrics-dl-btn.error {
+  border-color: var(--red-accent);
+  color: var(--red-accent);
+}
+
+.dl-cancel-x {
+  font-size: 1.05rem;
+  line-height: 1;
+  margin-left: 2px;
+}

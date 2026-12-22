@@ -49,6 +49,19 @@ export interface Strings {
   holdToSeekHint: string;
   audioLoading: string;
   audioError: string;
+  // Offline & Downloads
+  offlineBanner: string;
+  download: string;
+  downloading: (percent: number) => string;
+  downloaded: string;
+  cancel: string;
+  removeDownload: string;
+  downloadError: string;
+  downloadAll: (size: string) => string;
+  downloadingAll: (done: number, total: number) => string;
+  downloadedSummary: (done: number, total: number, size: string) => string;
+  deleteAllDownloads: string;
+  allDownloaded: string;
 }
 
 const en: Strings = {
@@ -100,6 +113,19 @@ const en: Strings = {
   holdToSeekHint: "Hold Previous or Next to seek 5s",
   audioLoading: "Loading audio…",
   audioError: "Could not play this recording. Check your connection and try again.",
+  offlineBanner: "Offline mode — lyrics and downloaded audio are available.",
+  download: "Download",
+  downloading: (percent) => `Downloading ${percent}%`,
+  downloaded: "Downloaded",
+  cancel: "Cancel",
+  removeDownload: "Remove download",
+  downloadError: "Download failed. Retry",
+  downloadAll: (size) => `Download all (${size})`,
+  downloadingAll: (done, total) => `Downloading ${done} of ${total}…`,
+  downloadedSummary: (done, total, size) =>
+    done > 0 ? `${done}/${total} offline (${size})` : `0/${total} offline`,
+  deleteAllDownloads: "Delete all",
+  allDownloaded: "All audio offline",
 };
 
 const am: Strings = {
@@ -151,6 +177,19 @@ const am: Strings = {
   holdToSeekHint: "ለ5 ሰከንድ ለማሳለፍ ቀዳሚ/ቀጣይን ተጭነው ይያዙ",
   audioLoading: "ድምፅ በመጫን ላይ…",
   audioError: "ይህን ቅጂ ማጫወት አልተቻለም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
+  offlineBanner: "ከመስመር ውጭ — ግጥሞች እና የወረዱ ድምፆች ይሰራሉ።",
+  download: "አውርድ",
+  downloading: (percent) => `በማውረድ ላይ ${percent}%`,
+  downloaded: "ወርዷል",
+  cancel: "ሰርዝ",
+  removeDownload: "የወረደውን አጥፋ",
+  downloadError: "ማውረድ አልተሳካም። እንደገና ሞክር",
+  downloadAll: (size) => `ሁሉንም አውርድ (${size})`,
+  downloadingAll: (done, total) => `${done} ከ ${total} በማውረድ ላይ…`,
+  downloadedSummary: (done, total, size) =>
+    done > 0 ? `${done}/${total} ወርዷል (${size})` : `0/${total} ወርዷል`,
+  deleteAllDownloads: "ሁሉንም አጥፋ",
+  allDownloaded: "ሁሉም ድምፆች ወርደዋል",
 };
 
 export const translations: Record<Language, Strings> = { en, am };
