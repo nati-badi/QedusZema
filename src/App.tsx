@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useState } from "preact/hooks";
+import type { Catalog, Language, LengthFilter, Muzmur, ThemeMode } from "./types";
+import { translations } from "./i18n";
+import {
+  buildSearchableText,
+  normalizeAmharicForSearch,
+  sortMuzmursAmharic,
+} from "./utils/amharic";
+import { TopBar } from "./components/TopBar";
+import { MuzmurList } from "./components/MuzmurList";
+import { LyricsView } from "./components/LyricsView";
+
+const STORAGE_THEME = "qz_theme";
+const STORAGE_LANG = "qz_lang";
+const STORAGE_FONT_SIZE = "qz_font_size";
+
+function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const val = localStorage.getItem(key) as T | null;
+    if (val && allowed.includes(val)) return val;
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
+function readStoredFontSize(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_FONT_SIZE);
+    const num = raw ? Number(raw) : NaN;
+    if (Number.isFinite(num) && num >= 15 && num <= 28) return num;
+  } catch {
+    // Ignore
+  }
+  return 19;
+}
+
+export function App() {
+  const [language, setLanguage] = useState<Language>(() =>
+    readStored(STORAGE_LANG, ["en", "am"] as const, "en")
+  );
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
+  );
+  const [fontSize, setFontSize] = useState<number>(readStoredFontSize);
+
+  const [muzmurs, setMuzmurs] = useState<Muzmur[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const hash = window.location.hash;
+    const match = hash.match(/^#\/muzmur\/(.+)$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+
+  const t = translations[language];
+
+  // Apply theme to document root & meta theme-color
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_THEME, theme);
+    } catch {
+      // Ignore
+    }
+
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const resolved =
+        theme === "auto" ? (media.matches ? "dark" : "light") : theme;
+      document.documentElement.setAttribute("data-theme", resolved);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", resolved === "dark" ? "#0B1220" : "#F6FAFD");
+      }
+    };
+
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+
+  // Persist language & update html lang attribute
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try {
+      localStorage.setItem(STORAGE_LANG, language);
+    } catch {
+      // Ignore
+    }
+  }, [language]);
+
+  // Persist lyrics font size
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_FONT_SIZE, String(fontSize));
+    } catch {
+      // Ignore
+    }
+  }, [fontSize]);
+
+  // Sync browser back/forward navigation with hash
+  useEffect(() => {
+    const onHashChange = () => {
+      const match = window.location.hash.match(/^#\/muzmur\/(.+)$/);
+      setSelectedId(match ? decodeURIComponent(match[1]) : null);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const loadCatalog = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}catalog.json`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data: Catalog = await res.json();
+      setMuzmurs(sortMuzmursAmharic(data.muzmurs ?? []));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCatalog();
+  }, []);
+
+  // Precompute normalized search strings once when catalog loads
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of muzmurs) {
+      map.set(m.id, buildSearchableText(m));
+    }
+    return map;
+  }, [muzmurs]);
+
+  const filteredMuzmurs = useMemo(() => {
+    const normalizedQuery = normalizeAmharicForSearch(searchQuery);
+    return muzmurs.filter((m) => {
+      if (lengthFilter !== "all" && m.length !== lengthFilter) return false;
+      if (!normalizedQuery) return true;
+      const haystack = searchIndex.get(m.id) ?? "";
+      return haystack.includes(normalizedQuery);
+    });
+  }, [muzmurs, searchIndex, searchQuery, lengthFilter]);
+
+  const selectedMuzmur = useMemo(
+    () => (selectedId ? muzmurs.find((m) => m.id === selectedId) ?? null : null),
+    [muzmurs, selectedId]
+  );
+
+  const openMuzmur = (m: Muzmur) => {
+    setSelectedId(m.id);
+    window.location.hash = `#/muzmur/${encodeURIComponent(m.id)}`;
+    window.scrollTo({ top: 0 });
+  };
+
+  const closeMuzmur = () => {
+    setSelectedId(null);
+    if (window.location.hash) {
+      window.location.hash = "";
+    }
+  };
+
+  return (
+    <div class="app-shell">
+      <TopBar
+        t={t}
+        language={language}
+        onLanguageChange={setLanguage}
+        theme={theme}
+        onThemeChange={setTheme}
+        showBack={Boolean(selectedMuzmur)}
+        onBack={closeMuzmur}
+      />
+
+      {loading ? (
+        <main class="page-container">
+          <div class="status-box">{t.loading}</div>
+        </main>
+      ) : error ? (
+        <main class="page-container">
+          <div class="status-box">
+            <p class="empty-hint">{t.loadError}</p>
+            <button type="button" class="primary-btn" onClick={loadCatalog}>
+              {t.retry}
+            </button>
+          </div>
+        </main>
+      ) : selectedMuzmur ? (
+        <LyricsView
+          t={t}
+          muzmur={selectedMuzmur}
+          fontSize={fontSize}
+          onFontSizeChange={setFontSize}
+        />
+      ) : (
+        <MuzmurList
+          t={t}
+          muzmurs={filteredMuzmurs}
+          totalCount={muzmurs.length}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          lengthFilter={lengthFilter}
+          onLengthFilterChange={setLengthFilter}
+          onSelectMuzmur={openMuzmur}
+        />
+      )}
+    </div>
+  );
+}

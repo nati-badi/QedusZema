@@ -1,0 +1,110 @@
+import type { Muzmur } from "../types";
+import type { Strings } from "../i18n";
+
+interface LyricsViewProps {
+  t: Strings;
+  muzmur: Muzmur;
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
+}
+
+const MIN_FONT = 15;
+const MAX_FONT = 28;
+
+/**
+ * Renders a lyric line with repeat marks like /2/ or /4/ styled small in the red accent.
+ */
+function renderLineWithRepeats(line: string) {
+  const parts = line.split(/(\/\s*\d+\s*\/)/g);
+  return parts.map((part, i) => {
+    if (/^\/\s*\d+\s*\/$/.test(part)) {
+      return (
+        <span key={i} class="repeat-mark">
+          {part}
+        </span>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+export function LyricsView({
+  t,
+  muzmur,
+  fontSize,
+  onFontSizeChange,
+}: LyricsViewProps) {
+  return (
+    <main class="page-container lyrics-page">
+      <div class="lyrics-header">
+        <div>
+          <h2 class="lyrics-title">{muzmur.title}</h2>
+          <div class="lyrics-meta">
+            <span class={`length-badge ${muzmur.length}`}>
+              {muzmur.length === "short" ? t.shortLabel : t.longLabel}
+            </span>
+            {!muzmur.audio && <span class="meta-note">{t.lyricsOnly}</span>}
+          </div>
+        </div>
+
+        <div class="text-size-controls" aria-label={t.textSize}>
+          <button
+            type="button"
+            class="size-btn"
+            disabled={fontSize <= MIN_FONT}
+            onClick={() => onFontSizeChange(Math.max(MIN_FONT, fontSize - 2))}
+            aria-label={t.decreaseTextSize}
+          >
+            A−
+          </button>
+          <button
+            type="button"
+            class="size-btn"
+            disabled={fontSize >= MAX_FONT}
+            onClick={() => onFontSizeChange(Math.min(MAX_FONT, fontSize + 2))}
+            aria-label={t.increaseTextSize}
+          >
+            A+
+          </button>
+        </div>
+      </div>
+
+      <article
+        class="lyrics-body"
+        style={{ fontSize: `${fontSize}px` }}
+      >
+        {muzmur.refrain.length > 0 && (
+          <section class="stanza refrain">
+            {muzmur.refrain.map((line, i) => (
+              <p key={i} class="lyric-line">
+                {renderLineWithRepeats(line)}
+              </p>
+            ))}
+          </section>
+        )}
+
+        {muzmur.verses.map((verse, vIdx) => (
+          <section key={vIdx} class="stanza verse">
+            <p class="verse-marker">አዝ፡-</p>
+            {verse.map((line, lIdx) => (
+              <p key={lIdx} class="lyric-line">
+                {renderLineWithRepeats(line)}
+              </p>
+            ))}
+          </section>
+        ))}
+
+        {muzmur.translation && muzmur.translation.length > 0 && (
+          <section class="translation-box">
+            <h3 class="translation-heading">{t.translationHeading}</h3>
+            {muzmur.translation.map((line, i) => (
+              <p key={i} class="translation-line">
+                {line}
+              </p>
+            ))}
+          </section>
+        )}
+      </article>
+    </main>
+  );
+}

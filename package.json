@@ -4,9 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
     "publish:content": "node scripts/publish.mjs"
   },
   "devDependencies": {
-    "ffmpeg-static": "^5.2.0"
+    "@preact/preset-vite": "^2.10.6",
+    "ffmpeg-static": "^5.2.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-ethiopic": "^5.3.1",
+    "preact": "^11.3.0"
   }
 }
