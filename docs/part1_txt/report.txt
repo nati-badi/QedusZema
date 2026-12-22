@@ -1,0 +1,33 @@
+Input: የጥምቀት መዝሙራት2.pdf
+Total mezmurs exported: 29
+File range: 001.txt - 029.txt
+Zip archive: part1_mezmurs.zip
+
+Files without a '--- ትርጉም ---' section (27):
+  - 001.txt (source #1)
+  - 002.txt (source #2)
+  - 003.txt (source #3)
+  - 004.txt (source #4)
+  - 005.txt (source #5)
+  - 006.txt (source #6)
+  - 007.txt (source #7)
+  - 008.txt (source #8)
+  - 009.txt (source #9)
+  - 010.txt (source #10)
+  - 011.txt (source #11)
+  - 012.txt (source #12)
+  - 013.txt (source #13)
+  - 016.txt (source #16)
+  - 017.txt (source #17)
+  - 018.txt (source #18)
+  - 019.txt (source #19)
+  - 020.txt (source #20)
+  - 021.txt (source #21)
+  - 022.txt (source #22)
+  - 023.txt (source #23)
+  - 024.txt (source #24)
+  - 025.txt (source #25)
+  - 026.txt (source #26)
+  - 027.txt (source #27)
+  - 028.txt (source #28)
+  - 029.txt (source #29)
