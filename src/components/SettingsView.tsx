@@ -12,6 +12,8 @@ interface SettingsViewProps {
   onThemeChange: (theme: ThemeMode) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
+  reduceTransparency: boolean;
+  onReduceTransparencyChange: (value: boolean) => void;
   onReplayTour: () => void;
 }
 
@@ -28,6 +30,8 @@ export function SettingsView({
   onThemeChange,
   fontSize,
   onFontSizeChange,
+  reduceTransparency,
+  onReduceTransparencyChange,
   onReplayTour,
 }: SettingsViewProps) {
   const [nameInput, setNameInput] = useState(profileName);
@@ -66,8 +70,9 @@ export function SettingsView({
               onInput={(e) => setNameInput(e.currentTarget.value)}
               placeholder={t.profileNamePlaceholder}
               autocomplete="given-name"
+              enterkeyhint="done"
             />
-            <button type="submit" class="primary-btn compact">
+            <button type="submit" class="primary-btn compact" aria-live="polite">
               {savedNotice ? t.profileSaved : t.save}
             </button>
           </div>
@@ -143,6 +148,22 @@ export function SettingsView({
               A+
             </button>
           </div>
+        </div>
+
+        <div class="settings-row">
+          <label class="settings-label" for="reduce-transparency-toggle">
+            {t.reduceTransparency}
+          </label>
+          <button
+            id="reduce-transparency-toggle"
+            type="button"
+            role="switch"
+            aria-checked={reduceTransparency}
+            class={`switch-btn ${reduceTransparency ? "on" : ""}`}
+            onClick={() => onReduceTransparencyChange(!reduceTransparency)}
+          >
+            <span class="switch-thumb" aria-hidden="true" />
+          </button>
         </div>
       </section>
 

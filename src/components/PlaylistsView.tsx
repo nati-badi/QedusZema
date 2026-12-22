@@ -31,6 +31,7 @@ export function PlaylistsView({
   const [newName, setNewName] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [reorderMode, setReorderMode] = useState(false);
 
   // Pointer-based drag & reorder state (works on mobile touch & desktop mouse)
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -128,7 +129,10 @@ export function PlaylistsView({
           <button
             type="button"
             class="icon-text-btn"
-            onClick={() => setSelectedId(null)}
+            onClick={() => {
+              setSelectedId(null);
+              setReorderMode(false);
+            }}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M15 18l-6-6 6-6" />
@@ -137,6 +141,16 @@ export function PlaylistsView({
           </button>
 
           <div class="playlist-detail-actions">
+            {items.length > 1 && (
+              <button
+                type="button"
+                class={`dl-action-btn ${reorderMode ? "primary" : ""}`}
+                onClick={() => setReorderMode((v) => !v)}
+                aria-pressed={reorderMode}
+              >
+                {reorderMode ? t.done : t.reorder}
+              </button>
+            )}
             <button
               type="button"
               class="dl-action-btn"
@@ -222,11 +236,20 @@ export function PlaylistsView({
                   <button
                     type="button"
                     class="drag-handle"
-                    aria-label="Drag to reorder"
+                    aria-label={t.reorder}
                     onPointerDown={(e) => handleDragStart(idx, e)}
                     onPointerMove={handleDragMove}
                     onPointerUp={() => handleDragEnd(selectedPlaylist.id)}
                     onPointerCancel={() => handleDragEnd(selectedPlaylist.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp" && idx > 0) {
+                        e.preventDefault();
+                        onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1);
+                      } else if (e.key === "ArrowDown" && idx < items.length - 1) {
+                        e.preventDefault();
+                        onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1);
+                      }
+                    }}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <circle cx="9" cy="6" r="1.6" />
@@ -249,15 +272,40 @@ export function PlaylistsView({
                       )}
                     </div>
                   </button>
-                  <button
-                    type="button"
-                    class="mini-icon-btn danger"
-                    onClick={() => onRemoveFromPlaylist(selectedPlaylist.id, m.id)}
-                    aria-label={t.removeFromPlaylist}
-                    title={t.removeFromPlaylist}
-                  >
-                    ×
-                  </button>
+                  {reorderMode ? (
+                    <div class="reorder-btn-group">
+                      <button
+                        type="button"
+                        class="mini-icon-btn"
+                        disabled={idx === 0}
+                        onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1)}
+                        aria-label={t.moveUp}
+                        title={t.moveUp}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        class="mini-icon-btn"
+                        disabled={idx === items.length - 1}
+                        onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1)}
+                        aria-label={t.moveDown}
+                        title={t.moveDown}
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      class="mini-icon-btn danger"
+                      onClick={() => onRemoveFromPlaylist(selectedPlaylist.id, m.id)}
+                      aria-label={t.removeFromPlaylist}
+                      title={t.removeFromPlaylist}
+                    >
+                      ×
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -273,21 +321,24 @@ export function PlaylistsView({
         <h2 class="section-title">{t.playlistsTitle}</h2>
       </div>
 
-      <form class="inline-form create-playlist-form" onSubmit={handleCreate}>
-        <label class="sr-only" for="new-playlist-input">
+      <form class="form-field create-playlist-form" onSubmit={handleCreate}>
+        <label class="field-label" for="new-playlist-input">
           {t.playlistNameLabel}
         </label>
-        <input
-          id="new-playlist-input"
-          type="text"
-          class="text-input"
-          value={newName}
-          onInput={(e) => setNewName(e.currentTarget.value)}
-          placeholder={t.playlistNamePlaceholder}
-        />
-        <button type="submit" class="primary-btn compact" disabled={!newName.trim()}>
-          {t.newPlaylist}
-        </button>
+        <div class="inline-form">
+          <input
+            id="new-playlist-input"
+            type="text"
+            class="text-input"
+            value={newName}
+            onInput={(e) => setNewName(e.currentTarget.value)}
+            placeholder={t.playlistNamePlaceholder}
+            enterkeyhint="done"
+          />
+          <button type="submit" class="primary-btn compact" disabled={!newName.trim()}>
+            {t.newPlaylist}
+          </button>
+        </div>
       </form>
 
       {playlists.length === 0 ? (

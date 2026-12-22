@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { Muzmur, Playlist } from "../types";
 import type { Strings } from "../i18n";
 
@@ -21,6 +21,15 @@ export function AddToPlaylistSheet({
 }: AddToPlaylistSheetProps) {
   const [newName, setNewName] = useState("");
 
+  useEffect(() => {
+    if (!muzmur) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [muzmur, onClose]);
+
   if (!muzmur) return null;
 
   const handleCreate = (e: Event) => {
@@ -41,6 +50,7 @@ export function AddToPlaylistSheet({
       }}
     >
       <div class="modal-sheet">
+        <div class="sheet-grabber" aria-hidden="true" />
         <div class="modal-sheet-header">
           <h3 class="modal-sheet-title">{t.addToPlaylist}</h3>
           <button

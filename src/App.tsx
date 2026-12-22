@@ -29,6 +29,7 @@ import { useUserData } from "./hooks/useUserData";
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
 const STORAGE_FONT_SIZE = "qz_font_size";
+const STORAGE_REDUCE_TRANSPARENCY = "qz_reduce_transparency";
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -59,6 +60,13 @@ export function App() {
     readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
   );
   const [fontSize, setFontSize] = useState<number>(readStoredFontSize);
+  const [reduceTransparency, setReduceTransparency] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_REDUCE_TRANSPARENCY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -142,6 +150,22 @@ export function App() {
       // Ignore
     }
   }, [fontSize]);
+
+  // Persist & apply reduce transparency setting
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      "data-reduce-transparency",
+      reduceTransparency ? "true" : "false"
+    );
+    try {
+      localStorage.setItem(
+        STORAGE_REDUCE_TRANSPARENCY,
+        reduceTransparency ? "true" : "false"
+      );
+    } catch {
+      // Ignore
+    }
+  }, [reduceTransparency]);
 
   // Sync browser back/forward navigation with hash
   useEffect(() => {
@@ -347,6 +371,8 @@ export function App() {
           onThemeChange={setTheme}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
+          reduceTransparency={reduceTransparency}
+          onReduceTransparencyChange={setReduceTransparency}
           onReplayTour={userData.resetTour}
         />
       ) : (

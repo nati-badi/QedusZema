@@ -99,6 +99,9 @@ export interface Strings {
   profileSaved: string;
   greeting: (name: string) => string;
   appearanceSection: string;
+  reduceTransparency: string;
+  reorder: string;
+  done: string;
   downloadsSection: string;
   confirmDeleteAllDownloads: string;
   helpSection: string;
@@ -228,6 +231,9 @@ const en: Strings = {
   profileSaved: "Saved",
   greeting: (name) => `Selam, ${name}`,
   appearanceSection: "Appearance",
+  reduceTransparency: "Reduce transparency",
+  reorder: "Reorder",
+  done: "Done",
   downloadsSection: "Offline downloads",
   confirmDeleteAllDownloads: "Delete all downloaded audio from this phone?",
   helpSection: "Help & Tour",
@@ -357,6 +363,9 @@ const am: Strings = {
   profileSaved: "ተቀምጧል",
   greeting: (name) => `ሰላም፣ ${name}`,
   appearanceSection: "ገጽታ",
+  reduceTransparency: "ግልጽነት ቀንስ",
+  reorder: "ቅደም ተከተል",
+  done: "ተጠናቀቀ",
   downloadsSection: "ከመስመር ውጭ ማውረዶች",
   confirmDeleteAllDownloads: "የወረዱ ድምፆች ሁሉ ከዚህ ስልክ ይጥፉ?",
   helpSection: "እገዛ እና መመሪያ",

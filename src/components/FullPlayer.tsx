@@ -62,6 +62,7 @@ export function FullPlayer({
       }}
     >
       <div class="full-player-sheet">
+        <div class="sheet-grabber" aria-hidden="true" />
         <div class="full-player-header">
           <button
             type="button"

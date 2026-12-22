@@ -2,7 +2,8 @@
   --bg: #F6FAFD;
   --surface: #FFFFFF;
   --surface-subtle: #EBF4FB;
-  --glass-bg: rgba(246, 250, 253, 0.82);
+  --glass-bg: rgba(246, 250, 253, 0.78);
+  --glass-highlight: rgba(255, 255, 255, 0.65);
   --sky-fill: #38BDF8;
   --sky-text: #0369A1;
   --on-sky: #0B1220;
@@ -17,7 +18,8 @@
   --bg: #0B1220;
   --surface: #131E33;
   --surface-subtle: #1B2A46;
-  --glass-bg: rgba(11, 18, 32, 0.82);
+  --glass-bg: rgba(11, 18, 32, 0.78);
+  --glass-highlight: rgba(255, 255, 255, 0.1);
   --sky-fill: #38BDF8;
   --sky-text: #7DD3FC;
   --on-sky: #0B1220;
@@ -1533,5 +1535,215 @@ input {
     background: var(--surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+}
+
+/* ===== Stage 6: Liquid Glass Polish & Quality Checklist ===== */
+
+/* Liquid glass specular highlight & saturation on glass surfaces only */
+.top-bar {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 -1px 0 var(--glass-highlight);
+}
+
+.bottom-nav,
+.mini-player {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.full-player-sheet,
+.modal-sheet {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 -10px 36px rgba(0, 0, 0, 0.22);
+  overscroll-behavior: contain;
+}
+
+.full-player-sheet {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.tour-card {
+  max-height: 90vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Sheet grabber pill */
+.sheet-grabber {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  margin: -4px auto 12px;
+}
+
+/* Reduce transparency setting (in-app toggle + OS preference) */
+:root[data-reduce-transparency="true"] .top-bar,
+:root[data-reduce-transparency="true"] .bottom-nav,
+:root[data-reduce-transparency="true"] .mini-player,
+:root[data-reduce-transparency="true"] .full-player-sheet,
+:root[data-reduce-transparency="true"] .modal-sheet {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Switch toggle for Settings */
+.switch-btn {
+  width: 52px;
+  height: 32px;
+  min-width: 52px;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.switch-btn::before {
+  content: "";
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  transition: background-color 0.16s ease;
+}
+
+.switch-btn.on::before {
+  background: var(--sky-fill);
+  border-color: transparent;
+}
+
+.switch-thumb {
+  position: relative;
+  margin-left: -48px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease;
+}
+
+.switch-btn.on .switch-thumb {
+  transform: translateX(20px);
+}
+
+/* Accessible focus-visible ring everywhere */
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--sky-fill);
+  outline-offset: 2px;
+}
+
+/* Ensure all touch targets are at least 48 x 48 px */
+.icon-text-btn,
+.pill-toggle,
+.filter-pill,
+.size-btn,
+.lyrics-play-btn,
+.sheet-text-btn,
+.secondary-pill,
+.dl-action-btn,
+.lyrics-dl-btn,
+.text-input,
+.primary-btn.compact,
+.secondary-btn.compact,
+.seg-btn {
+  min-height: 48px;
+}
+
+.pill-toggle,
+.size-btn,
+.drag-handle,
+.mini-icon-btn {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.search-clear {
+  width: 48px;
+  height: 48px;
+}
+
+.search-input {
+  padding-right: 52px;
+}
+
+.help-item summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+}
+
+.reorder-btn-group {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Active bottom nav pill indicator (color is not the only signal) */
+.bottom-nav-item.active {
+  font-weight: 700;
+}
+
+.bottom-nav-item.active .bottom-nav-icon {
+  background: rgba(56, 189, 248, 0.18);
+  border-radius: 999px;
+  padding: 2px 14px;
+}
+
+/* Consistent press feedback */
+.primary-btn:active,
+.secondary-btn:active,
+.filter-pill:active,
+.size-btn:active,
+.row-heart-btn:active,
+.dl-action-btn:active,
+.lyrics-dl-btn:active,
+.mini-icon-btn:active,
+.secondary-pill:active,
+.seg-btn:active,
+.sheet-playlist-row:active {
+  transform: scale(0.97);
+}
+
+/* Landscape & notch safe-area padding */
+.page-container {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+.top-bar-inner,
+.mini-player-inner,
+.bottom-nav-inner {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+/* Smooth 500-item list rendering performance */
+.muzmur-row-wrap {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 74px;
+}
+
+/* Respect reduced motion across all transitions and animations */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
