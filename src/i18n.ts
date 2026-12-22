@@ -40,6 +40,7 @@ export interface Strings {
   repeatOff: string;
   repeatAll: string;
   repeatOne: string;
+  autoNext: string;
   speedLabel: string;
   nowPlaying: string;
   closePlayer: string;
@@ -90,6 +91,7 @@ const en: Strings = {
   repeatOff: "Repeat off",
   repeatAll: "Repeat all",
   repeatOne: "Repeat one",
+  autoNext: "Auto-next",
   speedLabel: "Playback speed",
   nowPlaying: "Now Playing",
   closePlayer: "Close player",
@@ -140,6 +142,7 @@ const am: Strings = {
   repeatOff: "ድግግሞሽ ጠፍቷል",
   repeatAll: "ሁሉንም ድገም",
   repeatOne: "አንዱን ድገም",
+  autoNext: "ቀጣይ በራስ-ሰር",
   speedLabel: "የማጫወቻ ፍጥነት",
   nowPlaying: "አሁን በመጫወት ላይ",
   closePlayer: "ማጫወቻውን ዝጋ",

@@ -40,6 +40,7 @@ export function FullPlayer({
     currentTime,
     duration,
     repeatMode,
+    autoNext,
     speed,
   } = player;
 
@@ -212,6 +213,15 @@ export function FullPlayer({
               <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
             <span>{repeatLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            class={`secondary-pill ${autoNext ? "active" : ""}`}
+            onClick={player.toggleAutoNext}
+            aria-pressed={autoNext}
+          >
+            <span>{t.autoNext}</span>
           </button>
 
           <button

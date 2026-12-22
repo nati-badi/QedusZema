@@ -3,6 +3,7 @@ import type { Muzmur, PlaybackSpeed, RepeatMode } from "../types";
 
 const STORAGE_REPEAT = "qz_repeat";
 const STORAGE_SPEED = "qz_speed";
+const STORAGE_AUTO_NEXT = "qz_auto_next";
 const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5];
 
 function resolveAudioUrl(url: string): string {
@@ -30,6 +31,14 @@ function readStoredSpeed(): PlaybackSpeed {
   return 1;
 }
 
+function readStoredAutoNext(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_AUTO_NEXT) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export interface PlayerState {
   currentMuzmur: Muzmur | null;
   isPlaying: boolean;
@@ -38,6 +47,7 @@ export interface PlayerState {
   currentTime: number;
   duration: number;
   repeatMode: RepeatMode;
+  autoNext: boolean;
   speed: PlaybackSpeed;
   hasPrevious: boolean;
   hasNext: boolean;
@@ -48,6 +58,7 @@ export interface PlayerState {
   seekTo: (time: number) => void;
   seekBy: (deltaSeconds: number) => void;
   cycleRepeat: () => void;
+  toggleAutoNext: () => void;
   cycleSpeed: () => void;
   retry: () => void;
 }
@@ -67,6 +78,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
+  const [autoNext, setAutoNext] = useState<boolean>(readStoredAutoNext);
   const [speed, setSpeed] = useState<PlaybackSpeed>(readStoredSpeed);
 
   const playableQueue = useMemo(
@@ -84,6 +96,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   // Keep refs for event listeners and Media Session callbacks
   const repeatRef = useRef(repeatMode);
   repeatRef.current = repeatMode;
+  const autoNextRef = useRef(autoNext);
+  autoNextRef.current = autoNext;
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const queueRef = useRef(playableQueue);
@@ -99,6 +113,15 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       // Ignore
     }
   }, [repeatMode]);
+
+  // Persist auto-next
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_AUTO_NEXT, String(autoNext));
+    } catch {
+      // Ignore
+    }
+  }, [autoNext]);
 
   // Persist and apply playback speed
   useEffect(() => {
@@ -227,6 +250,10 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     );
   }, []);
 
+  const toggleAutoNext = useCallback(() => {
+    setAutoNext((prev) => !prev);
+  }, []);
+
   const cycleSpeed = useCallback(() => {
     setSpeed((prev) => {
       const idx = SPEEDS.indexOf(prev);
@@ -320,10 +347,11 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
 
       const queue = queueRef.current;
       const idx = indexRef.current;
-      if (idx >= 0 && idx + 1 < queue.length) {
+      if (repeatRef.current === "all" && queue.length > 0) {
+        const nextIdx = idx >= 0 && idx + 1 < queue.length ? idx + 1 : 0;
+        loadAndPlay(queue[nextIdx]);
+      } else if (autoNextRef.current && idx >= 0 && idx + 1 < queue.length) {
         loadAndPlay(queue[idx + 1]);
-      } else if (repeatRef.current === "all" && queue.length > 0) {
-        loadAndPlay(queue[0]);
       } else {
         setIsPlaying(false);
         if ("mediaSession" in navigator) {
@@ -436,6 +464,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     currentTime,
     duration,
     repeatMode,
+    autoNext,
     speed,
     hasPrevious,
     hasNext,
@@ -446,6 +475,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     seekTo,
     seekBy,
     cycleRepeat,
+    toggleAutoNext,
     cycleSpeed,
     retry,
   };
