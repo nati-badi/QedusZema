@@ -1,0 +1,452 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { Muzmur, PlaybackSpeed, RepeatMode } from "../types";
+
+const STORAGE_REPEAT = "qz_repeat";
+const STORAGE_SPEED = "qz_speed";
+const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5];
+
+function resolveAudioUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${import.meta.env.BASE_URL}${url.replace(/^\/+/, "")}`;
+}
+
+function readStoredRepeat(): RepeatMode {
+  try {
+    const val = localStorage.getItem(STORAGE_REPEAT) as RepeatMode | null;
+    if (val === "off" || val === "all" || val === "one") return val;
+  } catch {
+    // Ignore
+  }
+  return "off";
+}
+
+function readStoredSpeed(): PlaybackSpeed {
+  try {
+    const num = Number(localStorage.getItem(STORAGE_SPEED));
+    if (SPEEDS.includes(num as PlaybackSpeed)) return num as PlaybackSpeed;
+  } catch {
+    // Ignore
+  }
+  return 1;
+}
+
+export interface PlayerState {
+  currentMuzmur: Muzmur | null;
+  isPlaying: boolean;
+  isLoading: boolean;
+  error: boolean;
+  currentTime: number;
+  duration: number;
+  repeatMode: RepeatMode;
+  speed: PlaybackSpeed;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  playMuzmur: (m: Muzmur) => void;
+  togglePlayPause: () => void;
+  nextTrack: () => void;
+  prevTrack: () => void;
+  seekTo: (time: number) => void;
+  seekBy: (deltaSeconds: number) => void;
+  cycleRepeat: () => void;
+  cycleSpeed: () => void;
+  retry: () => void;
+}
+
+export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  if (!audioRef.current && typeof Audio !== "undefined") {
+    const el = new Audio();
+    el.preload = "metadata";
+    audioRef.current = el;
+  }
+
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(readStoredSpeed);
+
+  const playableQueue = useMemo(
+    () => muzmurs.filter((m) => Boolean(m.audio)),
+    [muzmurs]
+  );
+
+  const currentIndex = useMemo(
+    () => (currentId ? playableQueue.findIndex((m) => m.id === currentId) : -1),
+    [playableQueue, currentId]
+  );
+
+  const currentMuzmur = currentIndex >= 0 ? playableQueue[currentIndex] : null;
+
+  // Keep refs for event listeners and Media Session callbacks
+  const repeatRef = useRef(repeatMode);
+  repeatRef.current = repeatMode;
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const queueRef = useRef(playableQueue);
+  queueRef.current = playableQueue;
+  const indexRef = useRef(currentIndex);
+  indexRef.current = currentIndex;
+
+  // Persist repeat mode
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_REPEAT, repeatMode);
+    } catch {
+      // Ignore
+    }
+  }, [repeatMode]);
+
+  // Persist and apply playback speed
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_SPEED, String(speed));
+    } catch {
+      // Ignore
+    }
+    if (audioRef.current) {
+      audioRef.current.playbackRate = speed;
+    }
+  }, [speed]);
+
+  const loadAndPlay = useCallback((m: Muzmur) => {
+    const audio = audioRef.current;
+    if (!audio || !m.audio) return;
+
+    setCurrentId(m.id);
+    setError(false);
+    setIsLoading(true);
+    setCurrentTime(0);
+    setDuration(0);
+
+    audio.src = resolveAudioUrl(m.audio.url);
+    audio.playbackRate = speedRef.current;
+    audio.load();
+
+    const playPromise = audio.play();
+    if (playPromise) {
+      playPromise.catch(() => {
+        setIsPlaying(false);
+        setIsLoading(false);
+      });
+    }
+  }, []);
+
+  const togglePlayPause = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentMuzmur) return;
+
+    if (error) {
+      loadAndPlay(currentMuzmur);
+      return;
+    }
+
+    if (audio.paused) {
+      setIsLoading(true);
+      const playPromise = audio.play();
+      if (playPromise) {
+        playPromise.catch(() => {
+          setIsPlaying(false);
+          setIsLoading(false);
+          setError(true);
+        });
+      }
+    } else {
+      audio.pause();
+    }
+  }, [currentMuzmur, error, loadAndPlay]);
+
+  const playMuzmur = useCallback(
+    (m: Muzmur) => {
+      if (!m.audio) return;
+      if (currentMuzmur && currentMuzmur.id === m.id) {
+        togglePlayPause();
+      } else {
+        loadAndPlay(m);
+      }
+    },
+    [currentMuzmur, togglePlayPause, loadAndPlay]
+  );
+
+  const nextTrack = useCallback(() => {
+    const queue = queueRef.current;
+    if (queue.length === 0) return;
+    const idx = indexRef.current;
+    if (idx < 0) {
+      loadAndPlay(queue[0]);
+      return;
+    }
+    const nextIdx = idx + 1;
+    if (nextIdx < queue.length) {
+      loadAndPlay(queue[nextIdx]);
+    } else if (repeatRef.current === "all") {
+      loadAndPlay(queue[0]);
+    }
+  }, [loadAndPlay]);
+
+  const prevTrack = useCallback(() => {
+    const queue = queueRef.current;
+    if (queue.length === 0) return;
+    const idx = indexRef.current;
+    if (idx < 0) {
+      loadAndPlay(queue[0]);
+      return;
+    }
+    const prevIdx = idx - 1;
+    if (prevIdx >= 0) {
+      loadAndPlay(queue[prevIdx]);
+    } else if (repeatRef.current === "all") {
+      loadAndPlay(queue[queue.length - 1]);
+    }
+  }, [loadAndPlay]);
+
+  const seekTo = useCallback((time: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const clamped = Math.max(0, dur > 0 ? Math.min(time, dur) : time);
+    audio.currentTime = clamped;
+    setCurrentTime(clamped);
+  }, []);
+
+  const seekBy = useCallback(
+    (deltaSeconds: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      seekTo(audio.currentTime + deltaSeconds);
+    },
+    [seekTo]
+  );
+
+  const cycleRepeat = useCallback(() => {
+    setRepeatMode((prev) =>
+      prev === "off" ? "all" : prev === "all" ? "one" : "off"
+    );
+  }, []);
+
+  const cycleSpeed = useCallback(() => {
+    setSpeed((prev) => {
+      const idx = SPEEDS.indexOf(prev);
+      return SPEEDS[(idx + 1) % SPEEDS.length];
+    });
+  }, []);
+
+  const retry = useCallback(() => {
+    if (currentMuzmur) {
+      loadAndPlay(currentMuzmur);
+    }
+  }, [currentMuzmur, loadAndPlay]);
+
+  // Attach HTMLAudioElement event listeners once
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const updatePositionState = () => {
+      if (
+        "mediaSession" in navigator &&
+        "setPositionState" in navigator.mediaSession &&
+        Number.isFinite(audio.duration) &&
+        audio.duration > 0
+      ) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: audio.duration,
+            playbackRate: audio.playbackRate || 1,
+            position: Math.min(audio.currentTime, audio.duration),
+          });
+        } catch {
+          // Ignore invalid state errors on some browsers
+        }
+      }
+    };
+
+    const onPlay = () => {
+      setIsPlaying(true);
+      setIsLoading(false);
+      setError(false);
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.playbackState = "playing";
+      }
+      updatePositionState();
+    };
+
+    const onPause = () => {
+      setIsPlaying(false);
+      setIsLoading(false);
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.playbackState = "paused";
+      }
+      updatePositionState();
+    };
+
+    const onWaiting = () => {
+      setIsLoading(true);
+    };
+
+    const onCanPlay = () => {
+      setIsLoading(false);
+      audio.playbackRate = speedRef.current;
+    };
+
+    const onLoadedMetadata = () => {
+      if (Number.isFinite(audio.duration)) {
+        setDuration(audio.duration);
+        updatePositionState();
+      }
+    };
+
+    const onTimeUpdate = () => {
+      setCurrentTime(audio.currentTime);
+    };
+
+    const onDurationChange = () => {
+      if (Number.isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
+    };
+
+    const onEnded = () => {
+      if (repeatRef.current === "one") {
+        audio.currentTime = 0;
+        audio.play().catch(() => {
+          setIsPlaying(false);
+        });
+        return;
+      }
+
+      const queue = queueRef.current;
+      const idx = indexRef.current;
+      if (idx >= 0 && idx + 1 < queue.length) {
+        loadAndPlay(queue[idx + 1]);
+      } else if (repeatRef.current === "all" && queue.length > 0) {
+        loadAndPlay(queue[0]);
+      } else {
+        setIsPlaying(false);
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "paused";
+        }
+      }
+    };
+
+    const onError = () => {
+      setIsPlaying(false);
+      setIsLoading(false);
+      setError(true);
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.playbackState = "none";
+      }
+    };
+
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("canplay", onCanPlay);
+    audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("durationchange", onDurationChange);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("error", onError);
+
+    return () => {
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("waiting", onWaiting);
+      audio.removeEventListener("canplay", onCanPlay);
+      audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("durationchange", onDurationChange);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
+    };
+  }, [loadAndPlay]);
+
+  // Media Session metadata & action handlers (lock screen controls)
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+
+    if (currentMuzmur && typeof MediaMetadata !== "undefined") {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentMuzmur.title,
+        artist: appName,
+      });
+    } else {
+      navigator.mediaSession.metadata = null;
+    }
+
+    const setHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        // Some browsers do not support every action
+      }
+    };
+
+    setHandler("play", () => {
+      const audio = audioRef.current;
+      if (audio && audio.paused) {
+        audio.play().catch(() => {});
+      }
+    });
+    setHandler("pause", () => {
+      audioRef.current?.pause();
+    });
+    setHandler("previoustrack", () => prevTrack());
+    setHandler("nexttrack", () => nextTrack());
+    setHandler("seekbackward", (details) => {
+      seekBy(-(details.seekOffset ?? 5));
+    });
+    setHandler("seekforward", (details) => {
+      seekBy(details.seekOffset ?? 5);
+    });
+    setHandler("seekto", (details) => {
+      if (typeof details.seekTime === "number") {
+        seekTo(details.seekTime);
+      }
+    });
+
+    return () => {
+      setHandler("play", null);
+      setHandler("pause", null);
+      setHandler("previoustrack", null);
+      setHandler("nexttrack", null);
+      setHandler("seekbackward", null);
+      setHandler("seekforward", null);
+      setHandler("seekto", null);
+    };
+  }, [currentMuzmur, appName, prevTrack, nextTrack, seekBy, seekTo]);
+
+  const hasPrevious =
+    playableQueue.length > 0 && (currentIndex > 0 || repeatMode === "all");
+  const hasNext =
+    playableQueue.length > 0 &&
+    (currentIndex < playableQueue.length - 1 || repeatMode === "all");
+
+  return {
+    currentMuzmur,
+    isPlaying,
+    isLoading,
+    error,
+    currentTime,
+    duration,
+    repeatMode,
+    speed,
+    hasPrevious,
+    hasNext,
+    playMuzmur,
+    togglePlayPause,
+    nextTrack,
+    prevTrack,
+    seekTo,
+    seekBy,
+    cycleRepeat,
+    cycleSpeed,
+    retry,
+  };
+}

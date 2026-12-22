@@ -6,6 +6,9 @@ interface LyricsViewProps {
   muzmur: Muzmur;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
+  isCurrentTrack: boolean;
+  isPlaying: boolean;
+  onPlayMuzmur: (m: Muzmur) => void;
 }
 
 const MIN_FONT = 15;
@@ -33,7 +36,12 @@ export function LyricsView({
   muzmur,
   fontSize,
   onFontSizeChange,
+  isCurrentTrack,
+  isPlaying,
+  onPlayMuzmur,
 }: LyricsViewProps) {
+  const thisTrackPlaying = isCurrentTrack && isPlaying;
+
   return (
     <main class="page-container lyrics-page">
       <div class="lyrics-header">
@@ -43,7 +51,28 @@ export function LyricsView({
             <span class={`length-badge ${muzmur.length}`}>
               {muzmur.length === "short" ? t.shortLabel : t.longLabel}
             </span>
-            {!muzmur.audio && <span class="meta-note">{t.lyricsOnly}</span>}
+            {muzmur.audio ? (
+              <button
+                type="button"
+                class={`lyrics-play-btn ${thisTrackPlaying ? "playing" : ""}`}
+                onClick={() => onPlayMuzmur(muzmur)}
+                aria-label={thisTrackPlaying ? t.pause : t.play}
+              >
+                {thisTrackPlaying ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5.14v14l11-7-11-7z" />
+                  </svg>
+                )}
+                <span>{thisTrackPlaying ? t.pause : t.play}</span>
+              </button>
+            ) : (
+              <span class="meta-note">{t.lyricsOnly}</span>
+            )}
           </div>
         </div>
 

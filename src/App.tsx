@@ -9,6 +9,9 @@ import {
 import { TopBar } from "./components/TopBar";
 import { MuzmurList } from "./components/MuzmurList";
 import { LyricsView } from "./components/LyricsView";
+import { MiniPlayer } from "./components/MiniPlayer";
+import { FullPlayer } from "./components/FullPlayer";
+import { usePlayer } from "./hooks/usePlayer";
 
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
@@ -55,8 +58,10 @@ export function App() {
     const match = hash.match(/^#\/muzmur\/(.+)$/);
     return match ? decodeURIComponent(match[1]) : null;
   });
+  const [playerOpen, setPlayerOpen] = useState(false);
 
   const t = translations[language];
+  const player = usePlayer(muzmurs, t.appName);
 
   // Apply theme to document root & meta theme-color
   useEffect(() => {
@@ -168,7 +173,7 @@ export function App() {
   };
 
   return (
-    <div class="app-shell">
+    <div class={`app-shell ${player.currentMuzmur ? "has-mini-player" : ""}`}>
       <TopBar
         t={t}
         language={language}
@@ -198,6 +203,9 @@ export function App() {
           muzmur={selectedMuzmur}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
+          isCurrentTrack={player.currentMuzmur?.id === selectedMuzmur.id}
+          isPlaying={player.isPlaying}
+          onPlayMuzmur={player.playMuzmur}
         />
       ) : (
         <MuzmurList
@@ -211,6 +219,23 @@ export function App() {
           onSelectMuzmur={openMuzmur}
         />
       )}
+
+      <MiniPlayer
+        t={t}
+        player={player}
+        onExpand={() => setPlayerOpen(true)}
+      />
+
+      <FullPlayer
+        t={t}
+        player={player}
+        isOpen={playerOpen}
+        onClose={() => setPlayerOpen(false)}
+        onOpenLyrics={(id) => {
+          const found = muzmurs.find((m) => m.id === id);
+          if (found) openMuzmur(found);
+        }}
+      />
     </div>
   );
 }

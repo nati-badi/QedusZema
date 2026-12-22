@@ -28,6 +28,26 @@ export interface Strings {
   themeDark: string;
   themeLabel: string;
   languageLabel: string;
+  // Player
+  play: string;
+  pause: string;
+  playing: string;
+  previous: string;
+  next: string;
+  seekBack5: string;
+  seekForward5: string;
+  seekBar: string;
+  repeatOff: string;
+  repeatAll: string;
+  repeatOne: string;
+  speedLabel: string;
+  nowPlaying: string;
+  closePlayer: string;
+  openPlayer: string;
+  viewLyrics: string;
+  holdToSeekHint: string;
+  audioLoading: string;
+  audioError: string;
 }
 
 const en: Strings = {
@@ -59,6 +79,25 @@ const en: Strings = {
   themeDark: "Dark",
   themeLabel: "Theme",
   languageLabel: "Language",
+  play: "Play",
+  pause: "Pause",
+  playing: "Playing",
+  previous: "Previous muzmur (hold to rewind 5s)",
+  next: "Next muzmur (hold to forward 5s)",
+  seekBack5: "-5s",
+  seekForward5: "+5s",
+  seekBar: "Seek audio",
+  repeatOff: "Repeat off",
+  repeatAll: "Repeat all",
+  repeatOne: "Repeat one",
+  speedLabel: "Playback speed",
+  nowPlaying: "Now Playing",
+  closePlayer: "Close player",
+  openPlayer: "Open full player",
+  viewLyrics: "Lyrics",
+  holdToSeekHint: "Hold Previous or Next to seek 5s",
+  audioLoading: "Loading audio…",
+  audioError: "Could not play this recording. Check your connection and try again.",
 };
 
 const am: Strings = {
@@ -90,6 +129,25 @@ const am: Strings = {
   themeDark: "ጨለማ",
   themeLabel: "ገጽታ",
   languageLabel: "ቋንቋ",
+  play: "አጫውት",
+  pause: "አቁም",
+  playing: "በመጫወት ላይ",
+  previous: "ቀዳሚ መዝሙር (ለ5 ሰከንድ ወደ ኋላ ለመመለስ ይጫኑ)",
+  next: "ቀጣይ መዝሙር (ለ5 ሰከንድ ወደ ፊት ለመሄድ ይጫኑ)",
+  seekBack5: "-5 ሰ",
+  seekForward5: "+5 ሰ",
+  seekBar: "ድምፅ መፈለጊያ",
+  repeatOff: "ድግግሞሽ ጠፍቷል",
+  repeatAll: "ሁሉንም ድገም",
+  repeatOne: "አንዱን ድገም",
+  speedLabel: "የማጫወቻ ፍጥነት",
+  nowPlaying: "አሁን በመጫወት ላይ",
+  closePlayer: "ማጫወቻውን ዝጋ",
+  openPlayer: "ሙሉ ማጫወቻ ክፈት",
+  viewLyrics: "ግጥም",
+  holdToSeekHint: "ለ5 ሰከንድ ለማሳለፍ ቀዳሚ/ቀጣይን ተጭነው ይያዙ",
+  audioLoading: "ድምፅ በመጫን ላይ…",
+  audioError: "ይህን ቅጂ ማጫወት አልተቻለም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
 };
 
 export const translations: Record<Language, Strings> = { en, am };
