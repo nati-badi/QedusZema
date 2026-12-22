@@ -556,6 +556,14 @@ input {
   color: var(--text-muted);
 }
 
+.mini-player-error {
+  color: var(--red-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .mini-play-btn {
   width: 48px;
   height: 48px;

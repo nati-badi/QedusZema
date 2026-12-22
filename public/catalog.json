@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22T11:19:16.164Z",
+  "generatedAt": "2026-12-22T11:48:38.038Z",
   "count": 5,
   "muzmurs": [
     {
@@ -18,8 +18,8 @@
       ],
       "audio": {
         "url": "audio/001.m4a",
-        "size": 2208868,
-        "hash": "617beebb6ce5"
+        "size": 2223522,
+        "hash": "1ee490dbf23c"
       }
     },
     {
@@ -37,8 +37,8 @@
       ],
       "audio": {
         "url": "audio/002.m4a",
-        "size": 3042739,
-        "hash": "314e7fd73d70"
+        "size": 3065547,
+        "hash": "a8b184c85b59"
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "audio": {
         "url": "audio/003.m4a",
-        "size": 198142,
-        "hash": "eb448e0709cb"
+        "size": 182613,
+        "hash": "9d101a21a051"
       }
     },
     {
@@ -99,8 +99,8 @@
       ],
       "audio": {
         "url": "audio/004.m4a",
-        "size": 2606836,
-        "hash": "683132d003ea"
+        "size": 2633807,
+        "hash": "b99049188898"
       }
     },
     {
@@ -118,8 +118,8 @@
       ],
       "audio": {
         "url": "audio/005.m4a",
-        "size": 156183,
-        "hash": "80ddf8543939"
+        "size": 146133,
+        "hash": "1177afebddd2"
       }
     }
   ]

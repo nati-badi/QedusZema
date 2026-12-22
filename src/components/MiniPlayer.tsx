@@ -15,7 +15,7 @@ export function formatTime(seconds: number): string {
 }
 
 export function MiniPlayer({ t, player, onExpand }: MiniPlayerProps) {
-  const { currentMuzmur, isPlaying, isLoading, currentTime, duration } = player;
+  const { currentMuzmur, isPlaying, isLoading, error, currentTime, duration } = player;
   if (!currentMuzmur) return null;
 
   const progress =
@@ -37,8 +37,10 @@ export function MiniPlayer({ t, player, onExpand }: MiniPlayerProps) {
           aria-label={t.openPlayer}
         >
           <span class="mini-player-title">{currentMuzmur.title}</span>
-          <span class="mini-player-time">
-            {isLoading
+          <span class={`mini-player-time ${error ? "mini-player-error" : ""}`}>
+            {error
+              ? t.audioError
+              : isLoading
               ? t.audioLoading
               : `${formatTime(currentTime)} / ${formatTime(duration)}`}
           </span>
