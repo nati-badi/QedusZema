@@ -1,6 +1,5 @@
 import type { LengthFilter, Muzmur } from "../types";
 import type { Strings } from "../i18n";
-import type { DownloadsState } from "../hooks/useDownloads";
 
 interface MuzmurListProps {
   t: Strings;
@@ -11,7 +10,9 @@ interface MuzmurListProps {
   lengthFilter: LengthFilter;
   onLengthFilterChange: (f: LengthFilter) => void;
   onSelectMuzmur: (m: Muzmur) => void;
-  downloads: DownloadsState;
+  isFavorite: (id: string) => boolean;
+  onToggleFavorite: (id: string) => void;
+  profileName: string;
 }
 
 export function MuzmurList({
@@ -23,7 +24,9 @@ export function MuzmurList({
   lengthFilter,
   onLengthFilterChange,
   onSelectMuzmur,
-  downloads,
+  isFavorite,
+  onToggleFavorite,
+  profileName,
 }: MuzmurListProps) {
   const filters: { id: LengthFilter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -33,6 +36,9 @@ export function MuzmurList({
 
   return (
     <main class="page-container">
+      {profileName && (
+        <p class="greeting-line">{t.greeting(profileName)}</p>
+      )}
       <div class="controls-block">
         <div class="search-box">
           <svg
@@ -108,11 +114,10 @@ export function MuzmurList({
       ) : (
         <ul class="muzmur-list" role="list">
           {muzmurs.map((m) => {
-            const downloaded = downloads.isDownloaded(m);
-            const activeDl = downloads.activeDownloads[m.id];
+            const fav = isFavorite(m.id);
 
             return (
-              <li key={m.id}>
+              <li key={m.id} class="muzmur-row-wrap">
                 <button
                   type="button"
                   class="muzmur-row"
@@ -125,49 +130,32 @@ export function MuzmurList({
                     )}
                   </div>
                   <div class="muzmur-row-meta">
-                    {activeDl ? (
-                      <span class="dl-status-pill downloading">
-                        {Math.round(activeDl.progress * 100)}%
-                      </span>
-                    ) : downloaded ? (
-                      <span
-                        class="dl-status-icon downloaded"
-                        title={t.downloaded}
-                        aria-label={t.downloaded}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.5"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M20 6L9 17l-5-5" />
-                        </svg>
-                      </span>
-                    ) : null}
                     <span class={`length-badge ${m.length}`}>
                       {m.length === "short" ? t.shortLabel : t.longLabel}
                     </span>
-                    <svg
-                      class="row-chevron"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 18l6-6-6-6" />
-                    </svg>
                   </div>
+                </button>
+                <button
+                  type="button"
+                  class={`row-heart-btn ${fav ? "active" : ""}`}
+                  onClick={() => onToggleFavorite(m.id)}
+                  aria-label={fav ? t.favoriteRemove : t.favoriteAdd}
+                  title={fav ? t.favoriteRemove : t.favoriteAdd}
+                  aria-pressed={fav}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill={fav ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </svg>
                 </button>
               </li>
             );

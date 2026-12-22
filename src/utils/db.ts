@@ -1,9 +1,12 @@
-import type { Catalog } from "../types";
+import type { Catalog, Playlist } from "../types";
 
 const DB_NAME = "qedus-zema-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_CATALOG = "catalog";
 const STORE_DOWNLOADS = "downloads";
+const STORE_FAVORITES = "favorites";
+const STORE_PLAYLISTS = "playlists";
+const STORE_META = "meta";
 
 export const AUDIO_CACHE_NAME = "qz-audio-v1";
 
@@ -13,6 +16,11 @@ export interface DownloadRecord {
   hash: string;
   size: number;
   downloadedAt: number;
+}
+
+export interface FavoriteRecord {
+  id: string;
+  addedAt: number;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -28,6 +36,15 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_DOWNLOADS)) {
         db.createObjectStore(STORE_DOWNLOADS, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_FAVORITES)) {
+        db.createObjectStore(STORE_FAVORITES, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_PLAYLISTS)) {
+        db.createObjectStore(STORE_PLAYLISTS, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_META)) {
+        db.createObjectStore(STORE_META);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -150,4 +167,118 @@ export function formatBytes(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// ===== Stage 5: Favorites, Playlists, Profile & Meta =====
+
+export async function getAllFavorites(): Promise<FavoriteRecord[]> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_FAVORITES, "readonly");
+      const req = tx.objectStore(STORE_FAVORITES).getAll();
+      req.onsuccess = () => resolve((req.result as FavoriteRecord[]) ?? []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function putFavorite(record: FavoriteRecord): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_FAVORITES, "readwrite");
+      tx.objectStore(STORE_FAVORITES).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function removeFavorite(id: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_FAVORITES, "readwrite");
+      tx.objectStore(STORE_FAVORITES).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function getAllPlaylists(): Promise<Playlist[]> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_PLAYLISTS, "readonly");
+      const req = tx.objectStore(STORE_PLAYLISTS).getAll();
+      req.onsuccess = () => resolve((req.result as Playlist[]) ?? []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function putPlaylist(playlist: Playlist): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_PLAYLISTS, "readwrite");
+      tx.objectStore(STORE_PLAYLISTS).put(playlist);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function deletePlaylistRecord(id: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_PLAYLISTS, "readwrite");
+      tx.objectStore(STORE_PLAYLISTS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function getMeta<T>(key: string): Promise<T | null> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_META, "readonly");
+      const req = tx.objectStore(STORE_META).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function setMeta<T>(key: string, value: T): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_META, "readwrite");
+      tx.objectStore(STORE_META).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
 }

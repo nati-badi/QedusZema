@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import type { Catalog, Language, LengthFilter, Muzmur, ThemeMode } from "./types";
+import type { Catalog, Language, LengthFilter, Muzmur, TabId, ThemeMode } from "./types";
 import { translations } from "./i18n";
 import {
   buildSearchableText,
@@ -12,12 +12,19 @@ import {
   saveCachedCatalog,
 } from "./utils/db";
 import { TopBar } from "./components/TopBar";
+import { BottomNav } from "./components/BottomNav";
 import { MuzmurList } from "./components/MuzmurList";
 import { LyricsView } from "./components/LyricsView";
+import { FavoritesView } from "./components/FavoritesView";
+import { PlaylistsView } from "./components/PlaylistsView";
+import { SettingsView } from "./components/SettingsView";
+import { AddToPlaylistSheet } from "./components/AddToPlaylistSheet";
+import { OnboardingTour } from "./components/OnboardingTour";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { FullPlayer } from "./components/FullPlayer";
 import { usePlayer } from "./hooks/usePlayer";
 import { useDownloads } from "./hooks/useDownloads";
+import { useUserData } from "./hooks/useUserData";
 
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
@@ -60,6 +67,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<TabId>("muzmurs");
   const [searchQuery, setSearchQuery] = useState("");
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(() => {
@@ -68,10 +76,12 @@ export function App() {
     return match ? decodeURIComponent(match[1]) : null;
   });
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [playlistSheetMuzmur, setPlaylistSheetMuzmur] = useState<Muzmur | null>(null);
 
   const t = translations[language];
   const player = usePlayer(muzmurs, t.appName);
   const downloads = useDownloads(muzmurs, isOnline);
+  const userData = useUserData();
 
   // Request persistent storage so the browser keeps cached audio & data
   useEffect(() => {
@@ -196,6 +206,26 @@ export function App() {
     [player, isOnline, downloads]
   );
 
+  const handlePlayAll = useCallback(
+    (tracks: Muzmur[]) => {
+      const playable = tracks.filter((m) => Boolean(m.audio));
+      if (playable.length === 0) return;
+      player.playQueue(playable);
+      const first = playable[0];
+      if (isOnline && first.audio && !downloads.isDownloaded(first)) {
+        void downloads.downloadMuzmur(first);
+      }
+    },
+    [player, isOnline, downloads]
+  );
+
+  const favoriteMuzmurs = useMemo(() => {
+    const byId = new Map(muzmurs.map((m) => [m.id, m]));
+    return userData.favoriteIds
+      .map((id) => byId.get(id))
+      .filter((m): m is Muzmur => Boolean(m));
+  }, [muzmurs, userData.favoriteIds]);
+
   // Precompute normalized search strings once when catalog loads
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>();
@@ -231,6 +261,14 @@ export function App() {
     if (window.location.hash) {
       window.location.hash = "";
     }
+  };
+
+  const handleSelectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    if (selectedId) {
+      closeMuzmur();
+    }
+    window.scrollTo({ top: 0 });
   };
 
   return (
@@ -273,8 +311,43 @@ export function App() {
           isCurrentTrack={player.currentMuzmur?.id === selectedMuzmur.id}
           isPlaying={player.isPlaying}
           onPlayMuzmur={handlePlayMuzmur}
-          downloads={downloads}
-          isOnline={isOnline}
+          isFavorite={userData.isFavorite(selectedMuzmur.id)}
+          onToggleFavorite={() => userData.toggleFavorite(selectedMuzmur.id)}
+          onOpenAddToPlaylist={() => setPlaylistSheetMuzmur(selectedMuzmur)}
+        />
+      ) : activeTab === "favorites" ? (
+        <FavoritesView
+          t={t}
+          favorites={favoriteMuzmurs}
+          onSelectMuzmur={openMuzmur}
+          onToggleFavorite={userData.toggleFavorite}
+          onPlayAll={handlePlayAll}
+        />
+      ) : activeTab === "playlists" ? (
+        <PlaylistsView
+          t={t}
+          playlists={userData.playlists}
+          muzmurs={muzmurs}
+          onCreatePlaylist={userData.createPlaylist}
+          onRenamePlaylist={userData.renamePlaylist}
+          onDeletePlaylist={userData.deletePlaylist}
+          onRemoveFromPlaylist={userData.removeMuzmurFromPlaylist}
+          onReorderInPlaylist={userData.reorderMuzmurInPlaylist}
+          onSelectMuzmur={openMuzmur}
+          onPlayAll={handlePlayAll}
+        />
+      ) : activeTab === "settings" ? (
+        <SettingsView
+          t={t}
+          profileName={userData.profileName}
+          onSaveProfileName={userData.setProfileName}
+          language={language}
+          onLanguageChange={setLanguage}
+          theme={theme}
+          onThemeChange={setTheme}
+          fontSize={fontSize}
+          onFontSizeChange={setFontSize}
+          onReplayTour={userData.resetTour}
         />
       ) : (
         <MuzmurList
@@ -286,7 +359,9 @@ export function App() {
           lengthFilter={lengthFilter}
           onLengthFilterChange={setLengthFilter}
           onSelectMuzmur={openMuzmur}
-          downloads={downloads}
+          isFavorite={userData.isFavorite}
+          onToggleFavorite={userData.toggleFavorite}
+          profileName={userData.profileName}
         />
       )}
 
@@ -294,6 +369,12 @@ export function App() {
         t={t}
         player={player}
         onExpand={() => setPlayerOpen(true)}
+      />
+
+      <BottomNav
+        t={t}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
       />
 
       <FullPlayer
@@ -306,6 +387,24 @@ export function App() {
           if (found) openMuzmur(found);
         }}
       />
+
+      <AddToPlaylistSheet
+        t={t}
+        muzmur={playlistSheetMuzmur}
+        playlists={userData.playlists}
+        onClose={() => setPlaylistSheetMuzmur(null)}
+        onToggleInPlaylist={userData.toggleMuzmurInPlaylist}
+        onCreatePlaylist={userData.createPlaylist}
+      />
+
+      {userData.ready && !userData.tourCompleted && (
+        <OnboardingTour
+          t={t}
+          initialName={userData.profileName}
+          onSaveName={userData.setProfileName}
+          onComplete={userData.completeTour}
+        />
+      )}
     </div>
   );
 }

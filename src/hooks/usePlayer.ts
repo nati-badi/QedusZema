@@ -52,6 +52,7 @@ export interface PlayerState {
   hasPrevious: boolean;
   hasNext: boolean;
   playMuzmur: (m: Muzmur) => void;
+  playQueue: (tracks: Muzmur[], startId?: string) => void;
   togglePlayPause: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
@@ -80,11 +81,20 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
   const [autoNext, setAutoNext] = useState<boolean>(readStoredAutoNext);
   const [speed, setSpeed] = useState<PlaybackSpeed>(readStoredSpeed);
+  const [customQueueIds, setCustomQueueIds] = useState<string[] | null>(null);
 
-  const playableQueue = useMemo(
-    () => muzmurs.filter((m) => Boolean(m.audio)),
-    [muzmurs]
-  );
+  const playableQueue = useMemo(() => {
+    if (customQueueIds) {
+      const byId = new Map(muzmurs.map((m) => [m.id, m]));
+      const list: Muzmur[] = [];
+      for (const id of customQueueIds) {
+        const item = byId.get(id);
+        if (item && item.audio) list.push(item);
+      }
+      if (list.length > 0) return list;
+    }
+    return muzmurs.filter((m) => Boolean(m.audio));
+  }, [muzmurs, customQueueIds]);
 
   const currentIndex = useMemo(
     () => (currentId ? playableQueue.findIndex((m) => m.id === currentId) : -1),
@@ -185,6 +195,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const playMuzmur = useCallback(
     (m: Muzmur) => {
       if (!m.audio) return;
+      setCustomQueueIds(null);
       if (currentMuzmur && currentMuzmur.id === m.id) {
         togglePlayPause();
       } else {
@@ -192,6 +203,18 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       }
     },
     [currentMuzmur, togglePlayPause, loadAndPlay]
+  );
+
+  const playQueue = useCallback(
+    (tracks: Muzmur[], startId?: string) => {
+      const playable = tracks.filter((m) => Boolean(m.audio));
+      if (playable.length === 0) return;
+      setCustomQueueIds(playable.map((m) => m.id));
+      const first =
+        (startId ? playable.find((m) => m.id === startId) : null) ?? playable[0];
+      loadAndPlay(first);
+    },
+    [loadAndPlay]
   );
 
   const nextTrack = useCallback(() => {
@@ -469,6 +492,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     hasPrevious,
     hasNext,
     playMuzmur,
+    playQueue,
     togglePlayPause,
     nextTrack,
     prevTrack,

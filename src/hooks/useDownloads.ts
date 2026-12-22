@@ -36,6 +36,7 @@ export interface DownloadsState {
   downloadMuzmur: (m: Muzmur) => Promise<boolean>;
   cancelDownload: (id: string) => void;
   deleteDownload: (m: Muzmur) => Promise<void>;
+  downloadList: (items: Muzmur[]) => Promise<void>;
   downloadAll: () => Promise<void>;
   cancelDownloadAll: () => void;
   deleteAllDownloads: () => Promise<void>;
@@ -230,34 +231,41 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     });
   }, [cancelDownload]);
 
-  const downloadAll = useCallback(async () => {
-    const pending = muzmurs.filter((m) => {
-      if (!m.audio) return false;
-      const rec = recordsRef.current[m.id];
-      return !rec || rec.hash !== m.audio.hash;
-    });
-    if (pending.length === 0) return;
+  const downloadList = useCallback(
+    async (items: Muzmur[]) => {
+      const pending = items.filter((m) => {
+        if (!m.audio) return false;
+        const rec = recordsRef.current[m.id];
+        return !rec || rec.hash !== m.audio.hash;
+      });
+      if (pending.length === 0) return;
 
-    batchCancelledRef.current = false;
-    setBatch({ active: true, completed: 0, total: pending.length, failed: 0 });
+      batchCancelledRef.current = false;
+      setBatch({ active: true, completed: 0, total: pending.length, failed: 0 });
 
-    let completed = 0;
-    let failed = 0;
+      let completed = 0;
+      let failed = 0;
 
-    for (const m of pending) {
-      if (batchCancelledRef.current) break;
-      const ok = await downloadMuzmur(m);
-      if (batchCancelledRef.current) break;
-      if (ok) {
-        completed += 1;
-      } else {
-        failed += 1;
+      for (const m of pending) {
+        if (batchCancelledRef.current) break;
+        const ok = await downloadMuzmur(m);
+        if (batchCancelledRef.current) break;
+        if (ok) {
+          completed += 1;
+        } else {
+          failed += 1;
+        }
+        setBatch({ active: true, completed, total: pending.length, failed });
       }
-      setBatch({ active: true, completed, total: pending.length, failed });
-    }
 
-    setBatch((prev) => ({ ...prev, active: false }));
-  }, [muzmurs, downloadMuzmur]);
+      setBatch((prev) => ({ ...prev, active: false }));
+    },
+    [downloadMuzmur]
+  );
+
+  const downloadAll = useCallback(async () => {
+    await downloadList(muzmurs);
+  }, [muzmurs, downloadList]);
 
   const cancelDownloadAll = useCallback(() => {
     batchCancelledRef.current = true;
@@ -327,6 +335,7 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     downloadMuzmur,
     cancelDownload,
     deleteDownload,
+    downloadList,
     downloadAll,
     cancelDownloadAll,
     deleteAllDownloads,

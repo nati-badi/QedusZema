@@ -27,3 +27,12 @@ export type ThemeMode = "auto" | "light" | "dark";
 export type Language = "en" | "am";
 export type RepeatMode = "off" | "all" | "one";
 export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5;
+export type TabId = "muzmurs" | "favorites" | "playlists" | "settings";
+
+export interface Playlist {
+  id: string;
+  name: string;
+  muzmurIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}

@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useState } from "preact/hooks";
+import type { Playlist } from "../types";
+import {
+  deletePlaylistRecord,
+  getAllFavorites,
+  getAllPlaylists,
+  getMeta,
+  putFavorite,
+  putPlaylist,
+  removeFavorite,
+  setMeta,
+} from "../utils/db";
+
+const META_PROFILE_NAME = "profileName";
+const META_TOUR_COMPLETED = "tourCompleted";
+
+function generatePlaylistId(): string {
+  return `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export interface UserDataState {
+  ready: boolean;
+  favoriteIds: string[];
+  isFavorite: (id: string) => boolean;
+  toggleFavorite: (id: string) => void;
+  playlists: Playlist[];
+  createPlaylist: (name: string, initialMuzmurId?: string) => Playlist | null;
+  renamePlaylist: (id: string, name: string) => void;
+  deletePlaylist: (id: string) => void;
+  toggleMuzmurInPlaylist: (playlistId: string, muzmurId: string) => void;
+  removeMuzmurFromPlaylist: (playlistId: string, muzmurId: string) => void;
+  reorderMuzmurInPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
+  profileName: string;
+  setProfileName: (name: string) => void;
+  tourCompleted: boolean;
+  completeTour: () => void;
+  resetTour: () => void;
+}
+
+export function useUserData(): UserDataState {
+  const [ready, setReady] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [profileName, setProfileNameState] = useState("");
+  const [tourCompleted, setTourCompleted] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [favs, pls, savedName, savedTour] = await Promise.all([
+        getAllFavorites(),
+        getAllPlaylists(),
+        getMeta<string>(META_PROFILE_NAME),
+        getMeta<boolean>(META_TOUR_COMPLETED),
+      ]);
+      if (cancelled) return;
+
+      favs.sort((a, b) => b.addedAt - a.addedAt);
+      setFavoriteIds(favs.map((f) => f.id));
+
+      pls.sort((a, b) => b.updatedAt - a.updatedAt);
+      setPlaylists(pls);
+
+      setProfileNameState(savedName ?? "");
+      setTourCompleted(Boolean(savedTour));
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isFavorite = useCallback(
+    (id: string) => favoriteIds.includes(id),
+    [favoriteIds]
+  );
+
+  const toggleFavorite = useCallback((id: string) => {
+    setFavoriteIds((prev) => {
+      if (prev.includes(id)) {
+        void removeFavorite(id);
+        return prev.filter((item) => item !== id);
+      } else {
+        void putFavorite({ id, addedAt: Date.now() });
+        return [id, ...prev];
+      }
+    });
+  }, []);
+
+  const createPlaylist = useCallback(
+    (rawName: string, initialMuzmurId?: string): Playlist | null => {
+      const name = rawName.trim();
+      if (!name) return null;
+      const now = Date.now();
+      const playlist: Playlist = {
+        id: generatePlaylistId(),
+        name,
+        muzmurIds: initialMuzmurId ? [initialMuzmurId] : [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      void putPlaylist(playlist);
+      setPlaylists((prev) => [playlist, ...prev]);
+      return playlist;
+    },
+    []
+  );
+
+  const renamePlaylist = useCallback((id: string, rawName: string) => {
+    const name = rawName.trim();
+    if (!name) return;
+    setPlaylists((prev) =>
+      prev.map((pl) => {
+        if (pl.id !== id) return pl;
+        const updated: Playlist = { ...pl, name, updatedAt: Date.now() };
+        void putPlaylist(updated);
+        return updated;
+      })
+    );
+  }, []);
+
+  const deletePlaylist = useCallback((id: string) => {
+    void deletePlaylistRecord(id);
+    setPlaylists((prev) => prev.filter((pl) => pl.id !== id));
+  }, []);
+
+  const toggleMuzmurInPlaylist = useCallback(
+    (playlistId: string, muzmurId: string) => {
+      setPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const exists = pl.muzmurIds.includes(muzmurId);
+          const muzmurIds = exists
+            ? pl.muzmurIds.filter((x) => x !== muzmurId)
+            : [...pl.muzmurIds, muzmurId];
+          const updated: Playlist = { ...pl, muzmurIds, updatedAt: Date.now() };
+          void putPlaylist(updated);
+          return updated;
+        })
+      );
+    },
+    []
+  );
+
+  const removeMuzmurFromPlaylist = useCallback(
+    (playlistId: string, muzmurId: string) => {
+      setPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const updated: Playlist = {
+            ...pl,
+            muzmurIds: pl.muzmurIds.filter((x) => x !== muzmurId),
+            updatedAt: Date.now(),
+          };
+          void putPlaylist(updated);
+          return updated;
+        })
+      );
+    },
+    []
+  );
+
+  const reorderMuzmurInPlaylist = useCallback(
+    (playlistId: string, fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      setPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          if (
+            fromIndex < 0 ||
+            fromIndex >= pl.muzmurIds.length ||
+            toIndex < 0 ||
+            toIndex >= pl.muzmurIds.length
+          ) {
+            return pl;
+          }
+          const nextIds = [...pl.muzmurIds];
+          const [moved] = nextIds.splice(fromIndex, 1);
+          nextIds.splice(toIndex, 0, moved);
+          const updated: Playlist = {
+            ...pl,
+            muzmurIds: nextIds,
+            updatedAt: Date.now(),
+          };
+          void putPlaylist(updated);
+          return updated;
+        })
+      );
+    },
+    []
+  );
+
+  const setProfileName = useCallback((rawName: string) => {
+    const cleaned = rawName.trim();
+    setProfileNameState(cleaned);
+    void setMeta(META_PROFILE_NAME, cleaned);
+  }, []);
+
+  const completeTour = useCallback(() => {
+    setTourCompleted(true);
+    void setMeta(META_TOUR_COMPLETED, true);
+  }, []);
+
+  const resetTour = useCallback(() => {
+    setTourCompleted(false);
+    void setMeta(META_TOUR_COMPLETED, false);
+  }, []);
+
+  return {
+    ready,
+    favoriteIds,
+    isFavorite,
+    toggleFavorite,
+    playlists,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    toggleMuzmurInPlaylist,
+    removeMuzmurFromPlaylist,
+    reorderMuzmurInPlaylist,
+    profileName,
+    setProfileName,
+    tourCompleted,
+    completeTour,
+    resetTour,
+  };
+}
