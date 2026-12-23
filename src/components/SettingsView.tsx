@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Language, ThemeMode } from "../types";
 import type { Strings } from "../i18n";
+import type { AdminState } from "../hooks/useAdmin";
+import { DEFAULT_GITHUB_REPO } from "../utils/githubPublish";
 
 interface SettingsViewProps {
   t: Strings;
@@ -15,6 +17,7 @@ interface SettingsViewProps {
   reduceTransparency: boolean;
   onReduceTransparencyChange: (value: boolean) => void;
   onReplayTour: () => void;
+  admin: AdminState;
 }
 
 const MIN_FONT = 15;
@@ -33,9 +36,18 @@ export function SettingsView({
   reduceTransparency,
   onReduceTransparencyChange,
   onReplayTour,
+  admin,
 }: SettingsViewProps) {
   const [nameInput, setNameInput] = useState(profileName);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  // Admin unlock form state
+  const [tokenInput, setTokenInput] = useState("");
+  const [repoInput, setRepoInput] = useState(DEFAULT_GITHUB_REPO);
+  const [audioRepoInput, setAudioRepoInput] = useState("");
+  const [audioBaseUrlInput, setAudioBaseUrlInput] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
 
   useEffect(() => {
     setNameInput(profileName);
@@ -46,6 +58,33 @@ export function SettingsView({
     onSaveProfileName(nameInput);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 1800);
+  };
+
+  const handleUnlockAdmin = async (e: Event) => {
+    e.preventDefault();
+    setAdminError(null);
+    setVerifying(true);
+    try {
+      const result = await admin.verifyAndUnlock({
+        token: tokenInput,
+        repo: repoInput.trim() || DEFAULT_GITHUB_REPO,
+        audioRepo: audioRepoInput.trim() || undefined,
+        audioBaseUrl: audioBaseUrlInput.trim() || undefined,
+      });
+      if (result.ok) {
+        setTokenInput("");
+      } else {
+        setAdminError(result.error);
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleRemoveAdmin = async () => {
+    if (!window.confirm(t.confirmRemoveAdminKey)) return;
+    await admin.removeAdminKey();
+    setAdminError(null);
   };
 
   return (
@@ -192,6 +231,141 @@ export function SettingsView({
         >
           {t.replayTour}
         </button>
+      </section>
+
+      {/* Admin (owner only) */}
+      <section class="settings-card">
+        <div class="admin-card-header">
+          <h3 class="settings-card-title">{t.adminSection}</h3>
+          <span class={`admin-status-badge ${admin.isAdmin ? "unlocked" : "locked"}`}>
+            {admin.isAdmin ? t.adminUnlockedBadge : t.adminLockedBadge}
+          </span>
+        </div>
+
+        {admin.isAdmin && admin.config ? (
+          <div class="admin-unlocked-body">
+            <p class="about-text">{t.adminConnectedRepo(admin.config.repo)}</p>
+            {admin.audioRepoSizeMB !== null && (
+              <p class="field-hint">
+                {t.adminStorageUsage(admin.audioRepoSizeMB)}
+              </p>
+            )}
+            {admin.audioRepoWarning && admin.audioRepoSizeMB !== null && (
+              <div class="warning-banner" role="alert">
+                {t.audioRepoWarning(admin.audioRepoSizeMB)}
+              </div>
+            )}
+            <button
+              type="button"
+              class="danger-btn compact"
+              onClick={() => void handleRemoveAdmin()}
+            >
+              {t.adminRemoveKey}
+            </button>
+          </div>
+        ) : (
+          <div class="admin-locked-body">
+            <p class="about-text">{t.adminIntro}</p>
+
+            <details class="help-item">
+              <summary>{t.adminSetupTitle}</summary>
+              <ol class="admin-steps-list">
+                <li>{t.adminStep1}</li>
+                <li>{t.adminStep2}</li>
+                <li>{t.adminStep3}</li>
+                <li>{t.adminStep4}</li>
+                <li>{t.adminStep5}</li>
+              </ol>
+            </details>
+
+            <form class="admin-unlock-form" onSubmit={(e) => void handleUnlockAdmin(e)}>
+              <div class="form-field">
+                <label class="field-label" for="admin-token-input">
+                  {t.adminTokenLabel}
+                </label>
+                <input
+                  id="admin-token-input"
+                  type="password"
+                  class="text-input"
+                  value={tokenInput}
+                  onInput={(e) => setTokenInput(e.currentTarget.value)}
+                  placeholder={t.adminTokenPlaceholder}
+                  autocomplete="off"
+                  spellcheck={false}
+                  disabled={verifying}
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="admin-repo-input">
+                  {t.adminRepoLabel}
+                </label>
+                <input
+                  id="admin-repo-input"
+                  type="text"
+                  class="text-input"
+                  value={repoInput}
+                  onInput={(e) => setRepoInput(e.currentTarget.value)}
+                  autocomplete="off"
+                  spellcheck={false}
+                  disabled={verifying}
+                />
+              </div>
+
+              <details class="help-item">
+                <summary>{t.adminAdvancedOptions}</summary>
+                <div class="admin-advanced-fields">
+                  <div class="form-field">
+                    <label class="field-label" for="admin-audio-repo-input">
+                      {t.adminAudioRepoLabel}
+                    </label>
+                    <input
+                      id="admin-audio-repo-input"
+                      type="text"
+                      class="text-input"
+                      value={audioRepoInput}
+                      onInput={(e) => setAudioRepoInput(e.currentTarget.value)}
+                      placeholder={t.adminAudioRepoPlaceholder}
+                      autocomplete="off"
+                      spellcheck={false}
+                      disabled={verifying}
+                    />
+                  </div>
+                  <div class="form-field">
+                    <label class="field-label" for="admin-audio-url-input">
+                      {t.adminAudioBaseUrlLabel}
+                    </label>
+                    <input
+                      id="admin-audio-url-input"
+                      type="url"
+                      class="text-input"
+                      value={audioBaseUrlInput}
+                      onInput={(e) => setAudioBaseUrlInput(e.currentTarget.value)}
+                      placeholder={t.adminAudioBaseUrlPlaceholder}
+                      autocomplete="off"
+                      spellcheck={false}
+                      disabled={verifying}
+                    />
+                  </div>
+                </div>
+              </details>
+
+              {adminError && (
+                <p class="field-error" role="alert">
+                  {adminError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                class="primary-btn"
+                disabled={verifying || !tokenInput.trim()}
+              >
+                {verifying ? t.adminVerifying : t.adminVerifyUnlock}
+              </button>
+            </form>
+          </div>
+        )}
       </section>
 
       {/* About */}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
   Catalog,
   Language,
@@ -7,6 +7,7 @@ import type {
   MuzmurDraft,
   MuzmurVersion,
   PlayerTrack,
+  PublishProgress,
   TabId,
   ThemeMode,
 } from "./types";
@@ -51,6 +52,11 @@ import { usePlayer } from "./hooks/usePlayer";
 import { useDownloads } from "./hooks/useDownloads";
 import { useUserData } from "./hooks/useUserData";
 import { useDrafts } from "./hooks/useDrafts";
+import { useAdmin } from "./hooks/useAdmin";
+import {
+  deleteMuzmurFromGitHub,
+  publishDraftToGitHub,
+} from "./utils/githubPublish";
 
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
@@ -139,9 +145,22 @@ export function App() {
     targetId?: string | null;
   }>({ open: false });
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
+  const [deletingMuzmur, setDeletingMuzmur] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const lastCatalogCheckRef = useRef<number>(0);
 
   const t = translations[language];
   const draftsState = useDrafts();
+  const admin = useAdmin(isOnline);
+
+  // Immediately hide all admin screens if the admin key is removed
+  useEffect(() => {
+    if (admin.ready && !admin.isAdmin) {
+      if (activeTab === "add") setActiveTab("muzmurs");
+      if (editingDraft) setEditingDraft(null);
+      if (moveSheetState.open) setMoveSheetState({ open: false });
+    }
+  }, [admin.ready, admin.isAdmin, activeTab, editingDraft, moveSheetState.open]);
 
   const muzmurs = useMemo(
     () =>
@@ -259,6 +278,7 @@ export function App() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Catalog = await res.json();
+      lastCatalogCheckRef.current = Date.now();
       setRawMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(data.muzmurs ?? [])));
       setError(false);
       void saveCachedCatalog(data);
@@ -281,6 +301,103 @@ export function App() {
       void loadCatalog(true);
     }
   }, [isOnline, loadCatalog]);
+
+  // Also quietly check for catalog updates when students return to the app while online
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!navigator.onLine) return;
+      if (Date.now() - lastCatalogCheckRef.current < 30_000) return;
+      void loadCatalog(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [loadCatalog]);
+
+  const showBanner = useCallback((msg: string, durationMs = 6000) => {
+    setMoveNotice(msg);
+    window.setTimeout(() => {
+      setMoveNotice((prev) => (prev === msg ? null : prev));
+    }, durationMs);
+  }, []);
+
+  const schedulePostPublishRefresh = useCallback(() => {
+    // GitHub Actions rebuilds catalog.json and deploys Pages in ~30-90s
+    for (const delay of [35_000, 70_000, 110_000]) {
+      window.setTimeout(() => {
+        if (navigator.onLine) {
+          void loadCatalog(true);
+        }
+      }, delay);
+    }
+  }, [loadCatalog]);
+
+  const handlePublishDraft = useCallback(
+    async (draft: MuzmurDraft, onProgress: (p: PublishProgress) => void) => {
+      if (!admin.config) {
+        throw new Error("Admin is locked. Unlock Admin in Settings first.");
+      }
+
+      const result = await publishDraftToGitHub({
+        config: admin.config,
+        draft,
+        loadAudioBlob: draftsState.loadDraftAudioBlob,
+        onProgress,
+      });
+
+      admin.setAudioRepoSize(result.audioRepoSizeMB);
+
+      // Remove published draft & any merged local moves for this target
+      await draftsState.deleteDraft(draft.id);
+      if (draft.sourceMuzmurId) {
+        await draftsState.clearMovesForTarget(draft.sourceMuzmurId);
+      }
+
+      setEditingDraft(null);
+      setActiveTab("muzmurs");
+      if (selectedRoute) {
+        setSelectedRoute(null);
+        if (window.location.hash) window.location.hash = "";
+      }
+
+      showBanner(t.publishSuccessBanner(draft.title.trim()));
+      schedulePostPublishRefresh();
+    },
+    [
+      admin,
+      draftsState,
+      selectedRoute,
+      showBanner,
+      t,
+      schedulePostPublishRefresh,
+    ]
+  );
+
+  const handleDeleteMuzmur = useCallback(
+    async (m: Muzmur) => {
+      if (!admin.config || deletingMuzmur) return;
+      setDeleteError(null);
+      setDeletingMuzmur(true);
+      try {
+        await deleteMuzmurFromGitHub({
+          config: admin.config,
+          muzmur: m,
+        });
+        setRawMuzmurs((prev) => prev.filter((item) => item.id !== m.id));
+        setSelectedRoute(null);
+        if (window.location.hash) window.location.hash = "";
+        showBanner(t.deleteSuccessBanner(m.title));
+        schedulePostPublishRefresh();
+      } catch (err) {
+        setDeleteError(
+          err instanceof Error ? err.message : "Could not delete muzmur."
+        );
+      } finally {
+        setDeletingMuzmur(false);
+      }
+    },
+    [admin.config, deletingMuzmur, showBanner, t, schedulePostPublishRefresh]
+  );
 
   // Auto-download audio on first play when online
   const handlePlayVersion = useCallback(
@@ -419,6 +536,7 @@ export function App() {
 
   const openMuzmur = (m: Muzmur, versionId?: string) => {
     const targetVersionId = versionId ?? null;
+    setDeleteError(null);
     setSelectedRoute({ id: m.id, versionId: targetVersionId });
     window.location.hash = buildMuzmurHash(m, targetVersionId);
     window.scrollTo({ top: 0 });
@@ -549,7 +667,7 @@ export function App() {
             </button>
           </div>
         </main>
-      ) : editingDraft ? (
+      ) : editingDraft && admin.isAdmin ? (
         <MuzmurEditor
           t={t}
           initialDraft={editingDraft}
@@ -559,6 +677,9 @@ export function App() {
           onSaveAudioBlob={draftsState.saveDraftAudioBlob}
           onRemoveAudioBlob={draftsState.removeDraftAudioBlob}
           onLoadAudioBlob={draftsState.loadDraftAudioBlob}
+          onPublishDraft={handlePublishDraft}
+          audioRepoSizeMB={admin.audioRepoSizeMB}
+          audioRepoWarning={admin.audioRepoWarning}
           onClose={() => {
             setEditingDraft(null);
             setActiveTab("add");
@@ -588,14 +709,27 @@ export function App() {
           onOpenAddToPlaylist={(muzmur, version) =>
             setPlaylistSheetTarget({ muzmur, version })
           }
-          onEdit={() => openEditorForMuzmur(resolvedSelection.muzmur)}
+          onEdit={
+            admin.isAdmin
+              ? () => openEditorForMuzmur(resolvedSelection.muzmur)
+              : undefined
+          }
+          onDelete={
+            admin.isAdmin
+              ? () => handleDeleteMuzmur(resolvedSelection.muzmur)
+              : undefined
+          }
+          deleting={deletingMuzmur}
+          deleteError={deleteError}
         />
-      ) : activeTab === "add" ? (
+      ) : activeTab === "add" && admin.isAdmin ? (
         <AddView
           t={t}
           drafts={draftsState.drafts}
           localMoves={draftsState.localMoves}
           muzmurs={muzmurs}
+          audioRepoSizeMB={admin.audioRepoSizeMB}
+          audioRepoWarning={admin.audioRepoWarning}
           onCreateNewDraft={openNewDraftEditor}
           onOpenDraft={(d) => {
             setEditingDraft(d);
@@ -641,6 +775,7 @@ export function App() {
           reduceTransparency={reduceTransparency}
           onReduceTransparencyChange={setReduceTransparency}
           onReplayTour={userData.resetTour}
+          admin={admin}
         />
       ) : (
         <MuzmurList
@@ -668,6 +803,7 @@ export function App() {
         t={t}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
+        isAdmin={admin.isAdmin}
       />
 
       <FullPlayer

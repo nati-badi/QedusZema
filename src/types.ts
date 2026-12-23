@@ -86,6 +86,10 @@ export interface MuzmurDraft {
   kind: "new" | "edit";
   /** Original muzmur ID when editing an existing muzmur */
   sourceMuzmurId?: string;
+  /** Original version IDs present when the edit started (used to detect removed versions & conflicts) */
+  originalVersionIds?: string[];
+  /** Snapshot of serialized .txt content per version ID when editing started (conflict detection) */
+  baseSnapshot?: Record<string, string>;
   /** IDs of existing muzmurs moved into this draft as versions */
   mergedFromIds?: string[];
   title: string;
@@ -103,4 +107,32 @@ export interface LocalVersionMove {
   versionLabel: string;
   movedVersionIds: string[];
   createdAt: number;
+}
+
+export interface AdminConfig {
+  /** Fine-grained GitHub PAT stored ONLY on this phone (never in code, logs, or repo) */
+  token: string;
+  /** Primary content/app repository in "owner/repo" format */
+  repo: string;
+  /** Target branch (e.g. "main") */
+  branch: string;
+  /** Optional separate audio repository in "owner/repo" format */
+  audioRepo?: string;
+  /** Optional public base URL for separate audio repository (e.g. https://owner.github.io/audio-repo/audio/) */
+  audioBaseUrl?: string;
+  verifiedAt: number;
+}
+
+export type PublishStage =
+  | "checking"
+  | "loading-ffmpeg"
+  | "compressing"
+  | "uploading"
+  | "done";
+
+export interface PublishProgress {
+  stage: PublishStage;
+  /** 0..100 */
+  percent: number;
+  detail?: string;
 }

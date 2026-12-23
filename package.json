@@ -17,6 +17,8 @@
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
+    "@ffmpeg/ffmpeg": "^0.13.0",
+    "@ffmpeg/util": "^0.13.0",
     "@fontsource/noto-sans-ethiopic": "^5.3.1",
     "preact": "^11.3.0"
   }

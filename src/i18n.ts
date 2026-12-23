@@ -214,6 +214,46 @@ export interface Strings {
   openTarget: string;
   moveThisIntoAnother: string;
   pullExistingAsVersion: string;
+  // Group 5: Admin unlock, GitHub publishing, compression, delete, 850 MB warning
+  adminSection: string;
+  adminLockedBadge: string;
+  adminUnlockedBadge: string;
+  adminIntro: string;
+  adminSetupTitle: string;
+  adminStep1: string;
+  adminStep2: string;
+  adminStep3: string;
+  adminStep4: string;
+  adminStep5: string;
+  adminTokenLabel: string;
+  adminTokenPlaceholder: string;
+  adminRepoLabel: string;
+  adminAdvancedOptions: string;
+  adminAudioRepoLabel: string;
+  adminAudioRepoPlaceholder: string;
+  adminAudioBaseUrlLabel: string;
+  adminAudioBaseUrlPlaceholder: string;
+  adminVerifyUnlock: string;
+  adminVerifying: string;
+  adminConnectedRepo: (repo: string) => string;
+  adminStorageUsage: (sizeMB: number) => string;
+  adminRemoveKey: string;
+  confirmRemoveAdminKey: string;
+  audioRepoWarning: (sizeMB: number) => string;
+  publishToGitHub: string;
+  publishing: string;
+  publishStageChecking: string;
+  publishStageLoadingFfmpeg: string;
+  publishStageCompressing: (percent: number, detail?: string) => string;
+  publishStageUploading: string;
+  publishStageDone: string;
+  publishSuccessBanner: (title: string) => string;
+  publishErrorHint: string;
+  deleteMuzmur: string;
+  deletingMuzmur: string;
+  confirmDeleteMuzmur: (title: string) => string;
+  deleteSuccessBanner: (title: string) => string;
+  publishReadyNote: string;
 }
 
 const en: Strings = {
@@ -427,6 +467,48 @@ const en: Strings = {
   openTarget: "Open",
   moveThisIntoAnother: "Move this muzmur into another as a version",
   pullExistingAsVersion: "Move another muzmur into this as a version",
+  adminSection: "Admin (owner only)",
+  adminLockedBadge: "Locked",
+  adminUnlockedBadge: "Unlocked",
+  adminIntro: "Unlock with a GitHub fine-grained token to add, edit, or delete muzmurs from this phone. Stored only on this phone.",
+  adminSetupTitle: "How to create a fine-grained token on GitHub",
+  adminStep1: "Open GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.",
+  adminStep2: "Give it a name and expiration date.",
+  adminStep3: "Under Repository access, choose “Only select repositories” and select this app’s repositories.",
+  adminStep4: "Under Permissions → Repository permissions, set Contents to “Read and write”.",
+  adminStep5: "Generate the token, copy it, and paste it below.",
+  adminTokenLabel: "GitHub fine-grained token",
+  adminTokenPlaceholder: "github_pat_…",
+  adminRepoLabel: "GitHub repository (owner/repo)",
+  adminAdvancedOptions: "Separate audio repository (optional)",
+  adminAudioRepoLabel: "Audio repository (owner/repo)",
+  adminAudioRepoPlaceholder: "Leave blank to use the same repository",
+  adminAudioBaseUrlLabel: "Audio public URL base",
+  adminAudioBaseUrlPlaceholder: "e.g. https://owner.github.io/audio-repo/audio/",
+  adminVerifyUnlock: "Verify & Unlock",
+  adminVerifying: "Checking with GitHub…",
+  adminConnectedRepo: (repo) => `Connected to ${repo}`,
+  adminStorageUsage: (sizeMB) => `Audio repository size: ${sizeMB.toFixed(1)} MB / 1000 MB`,
+  adminRemoveKey: "Remove admin key",
+  confirmRemoveAdminKey: "Remove the stored GitHub token from this phone? Admin controls will be hidden immediately.",
+  audioRepoWarning: (sizeMB) => `Audio repository has reached ${sizeMB.toFixed(1)} MB (850 MB warning). Plan a new audio repository before reaching GitHub Pages’ 1 GB limit.`,
+  publishToGitHub: "Publish to GitHub",
+  publishing: "Publishing…",
+  publishStageChecking: "Checking GitHub for newer changes…",
+  publishStageLoadingFfmpeg: "Loading audio compressor (ffmpeg.wasm)…",
+  publishStageCompressing: (percent, detail) =>
+    detail
+      ? `Compressing audio ${detail} to M4A (48 kbps)… ${percent}%`
+      : `Compressing audio to M4A (48 kbps)… ${percent}%`,
+  publishStageUploading: "Uploading to GitHub…",
+  publishStageDone: "Published! Catalog is rebuilding.",
+  publishSuccessBanner: (title) => `Published “${title}” to GitHub. The catalog is rebuilding automatically — students will get it when online.`,
+  publishErrorHint: "Your draft is still saved on this phone. Fix the issue and tap Retry.",
+  deleteMuzmur: "Delete",
+  deletingMuzmur: "Deleting…",
+  confirmDeleteMuzmur: (title) => `Permanently delete “${title}” from GitHub?\n\nIts muzmur number will never be reused, and students will get the update automatically when online.`,
+  deleteSuccessBanner: (title) => `Deleted “${title}” from GitHub. The catalog is rebuilding automatically.`,
+  publishReadyNote: "Drafts auto-save on this phone. Tap “Publish to GitHub” to compress audio and publish.",
 };
 
 const am: Strings = {
@@ -640,6 +722,48 @@ const am: Strings = {
   openTarget: "ክፈት",
   moveThisIntoAnother: "ይህን መዝሙር ወደ ሌላ እንደ ዓይነት አዛውር",
   pullExistingAsVersion: "ሌላ መዝሙር ወደዚህ እንደ ዓይነት አስገባ",
+  adminSection: "አስተዳዳሪ (ለባለቤት ብቻ)",
+  adminLockedBadge: "ተቆልፏል",
+  adminUnlockedBadge: "ተከፍቷል",
+  adminIntro: "ከዚህ ስልክ መዝሙሮችን ለመጨመር፣ ለማስተካከል ወይም ለማጥፋት የGitHub fine-grained token ያስገቡ። በዚህ ስልክ ላይ ብቻ ይቀመጣል።",
+  adminSetupTitle: "በGitHub ላይ fine-grained token እንዴት እንደሚፈጠር",
+  adminStep1: "GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token ይክፈቱ።",
+  adminStep2: "ስም እና የማለቂያ ቀን ይስጡት።",
+  adminStep3: "በRepository access ስር «Only select repositories» ይምረጡና የዚህን መተግበሪያ ሪፖዚቶሪዎች ይምረጡ።",
+  adminStep4: "በPermissions → Repository permissions ስር Contents ን «Read and write» ያድርጉ።",
+  adminStep5: "ቶከኑን ይፍጠሩ፣ ይቅዱና ከታች ያስገቡ።",
+  adminTokenLabel: "የGitHub fine-grained token",
+  adminTokenPlaceholder: "github_pat_…",
+  adminRepoLabel: "የGitHub ሪፖዚቶሪ (owner/repo)",
+  adminAdvancedOptions: "የተለየ የድምፅ ሪፖዚቶሪ (አማራጭ)",
+  adminAudioRepoLabel: "የድምፅ ሪፖዚቶሪ (owner/repo)",
+  adminAudioRepoPlaceholder: "ተመሳሳይ ሪፖዚቶሪ ለመጠቀም ባዶ ይተውት",
+  adminAudioBaseUrlLabel: "የድምፅ ህዝባዊ አድራሻ (URL)",
+  adminAudioBaseUrlPlaceholder: "ለምሳሌ https://owner.github.io/audio-repo/audio/",
+  adminVerifyUnlock: "አረጋግጥና ክፈት",
+  adminVerifying: "ከGitHub ጋር በማረጋገጥ ላይ…",
+  adminConnectedRepo: (repo) => `ከ ${repo} ጋር ተገናኝቷል`,
+  adminStorageUsage: (sizeMB) => `የድምፅ ሪፖዚቶሪ መጠን፦ ${sizeMB.toFixed(1)} MB / 1000 MB`,
+  adminRemoveKey: "የአስተዳዳሪ ቁልፍ አጥፋ",
+  confirmRemoveAdminKey: "በዚህ ስልክ ላይ የተቀመጠው የGitHub ቶከን ይጥፋ? የአስተዳዳሪ መቆጣጠሪያዎች ወዲያውኑ ይደበቃሉ።",
+  audioRepoWarning: (sizeMB) => `የድምፅ ሪፖዚቶሪ መጠን ${sizeMB.toFixed(1)} MB ደርሷል (የ850 MB ማስጠንቀቂያ)። ከ1 GB ገደብ በፊት አዲስ የድምፅ ሪፖዚቶሪ ያዘጋጁ።`,
+  publishToGitHub: "ወደ GitHub አትም",
+  publishing: "በማተም ላይ…",
+  publishStageChecking: "አዳዲስ ለውጦችን ከGitHub በማረጋገጥ ላይ…",
+  publishStageLoadingFfmpeg: "የድምፅ መጭመቂያ (ffmpeg.wasm) በመጫን ላይ…",
+  publishStageCompressing: (percent, detail) =>
+    detail
+      ? `ድምፅ ${detail} ወደ M4A (48 kbps) በመጭመቅ ላይ… ${percent}%`
+      : `ድምፅ ወደ M4A (48 kbps) በመጭመቅ ላይ… ${percent}%`,
+  publishStageUploading: "ወደ GitHub በመስቀል ላይ…",
+  publishStageDone: "ታትሟል! ካታሎጉ በራስ-ሰር እየተገነባ ነው።",
+  publishSuccessBanner: (title) => `«${title}» ወደ GitHub ታትሟል። ካታሎጉ በራስ-ሰር ይገነባል — ተማሪዎች ኢንተርኔት ሲኖራቸው ያገኙታል።`,
+  publishErrorHint: "ረቂቅዎ በዚህ ስልክ ላይ ተቀምጧል። ችግሩን አስተካክለው እንደገና ይሞክሩ።",
+  deleteMuzmur: "አጥፋ",
+  deletingMuzmur: "በማጥፋት ላይ…",
+  confirmDeleteMuzmur: (title) => `«${title}» ከGitHub በቋሚነት ይጥፋ?\n\nየመዝሙሩ ቁጥር ዳግም አይውልም፤ ተማሪዎች ኢንተርኔት ሲኖራቸው ለውጡን በራስ-ሰር ያገኛሉ።`,
+  deleteSuccessBanner: (title) => `«${title}» ከGitHub ጠፍቷል። ካታሎጉ በራስ-ሰር እየተገነባ ነው።`,
+  publishReadyNote: "ረቂቆች በዚህ ስልክ ላይ በራስ-ሰር ይቀመጣሉ። ድምፅ ለመጭመቅና ለማተም «ወደ GitHub አትም» ይጫኑ።",
 };
 
 export const translations: Record<Language, Strings> = { en, am };

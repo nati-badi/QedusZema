@@ -16,6 +16,9 @@ interface LyricsViewProps {
   onToggleFavorite: () => void;
   onOpenAddToPlaylist: (muzmur: Muzmur, version: MuzmurVersion) => void;
   onEdit?: () => void;
+  onDelete?: () => Promise<void>;
+  deleting?: boolean;
+  deleteError?: string | null;
 }
 
 const MIN_FONT = 15;
@@ -52,6 +55,9 @@ export function LyricsView({
   onToggleFavorite,
   onOpenAddToPlaylist,
   onEdit,
+  onDelete,
+  deleting,
+  deleteError,
 }: LyricsViewProps) {
   const versions = getVersions(muzmur);
   const activeVersion =
@@ -170,6 +176,7 @@ export function LyricsView({
                 type="button"
                 class="lyrics-dl-btn"
                 onClick={onEdit}
+                disabled={deleting}
               >
                 <svg
                   width="15"
@@ -188,7 +195,43 @@ export function LyricsView({
                 <span>{t.editMuzmur}</span>
               </button>
             )}
+            {onDelete && (
+              <button
+                type="button"
+                class="lyrics-dl-btn danger"
+                disabled={deleting}
+                onClick={() => {
+                  if (window.confirm(t.confirmDeleteMuzmur(muzmur.title))) {
+                    void onDelete();
+                  }
+                }}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+                <span>{deleting ? t.deletingMuzmur : t.deleteMuzmur}</span>
+              </button>
+            )}
           </div>
+          {deleteError && (
+            <p class="field-error" role="alert">
+              {deleteError}
+            </p>
+          )}
         </div>
 
         <div class="text-size-controls" aria-label={t.textSize}>

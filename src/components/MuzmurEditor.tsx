@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { DraftVersion, Muzmur, MuzmurDraft, MuzmurVersion } from "../types";
+import type {
+  DraftVersion,
+  Muzmur,
+  MuzmurDraft,
+  MuzmurVersion,
+  PublishProgress,
+} from "../types";
 import type { Strings } from "../i18n";
 import {
   computeDraftVersionStats,
@@ -28,6 +34,12 @@ interface MuzmurEditorProps {
   ) => Promise<void>;
   onRemoveAudioBlob: (draftId: string, versionId: string) => Promise<void>;
   onLoadAudioBlob: (draftId: string, versionId: string) => Promise<Blob | null>;
+  onPublishDraft: (
+    draft: MuzmurDraft,
+    onProgress: (p: PublishProgress) => void
+  ) => Promise<void>;
+  audioRepoSizeMB: number | null;
+  audioRepoWarning: boolean;
   onClose: () => void;
   onOpenMoveSheet?: (opts: { sourceId?: string; targetId?: string }) => void;
 }
@@ -48,6 +60,9 @@ export function MuzmurEditor({
   onSaveAudioBlob,
   onRemoveAudioBlob,
   onLoadAudioBlob,
+  onPublishDraft,
+  audioRepoSizeMB,
+  audioRepoWarning,
   onClose,
   onOpenMoveSheet,
 }: MuzmurEditorProps) {
@@ -58,6 +73,11 @@ export function MuzmurEditor({
   const [previewMode, setPreviewMode] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [formatFeedback, setFormatFeedback] = useState<FormatFeedback | null>(null);
+
+  // Publish state (keeps draft on failure and allows retry)
+  const [publishing, setPublishing] = useState(false);
+  const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   // Local audio object URLs keyed by versionId
   const [localAudioUrls, setLocalAudioUrls] = useState<Record<string, string>>({});
@@ -440,11 +460,52 @@ export function MuzmurEditor({
   }, [previewMode]);
 
   const handleClose = async () => {
+    if (publishing) return;
     if (isRecording) stopMicRecording();
     if (isDraftMeaningful(latestDraftRef.current)) {
       await onSaveDraft(latestDraftRef.current);
     }
     onClose();
+  };
+
+  const handlePublish = async () => {
+    if (publishing) return;
+    if (isRecording) stopMicRecording();
+    setPublishError(null);
+    setPublishing(true);
+    setPublishProgress({ stage: "checking", percent: 5 });
+
+    // Always save draft to phone first so it is preserved if anything fails
+    const currentDraft = latestDraftRef.current;
+    if (isDraftMeaningful(currentDraft)) {
+      await onSaveDraft(currentDraft);
+    }
+
+    try {
+      await onPublishDraft(currentDraft, (p) => setPublishProgress(p));
+    } catch (err) {
+      setPublishError(
+        err instanceof Error ? err.message : "Publishing failed. Please try again."
+      );
+      setPublishProgress(null);
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const publishStageLabel = (p: PublishProgress): string => {
+    switch (p.stage) {
+      case "checking":
+        return t.publishStageChecking;
+      case "loading-ffmpeg":
+        return t.publishStageLoadingFfmpeg;
+      case "compressing":
+        return t.publishStageCompressing(p.percent, p.detail);
+      case "uploading":
+        return t.publishStageUploading;
+      case "done":
+        return t.publishStageDone;
+    }
   };
 
   const activeAudioPreviewUrl = useMemo(() => {
@@ -518,19 +579,78 @@ export function MuzmurEditor({
           <button
             type="button"
             class="secondary-btn compact"
+            disabled={publishing}
             onClick={() => setPreviewMode(true)}
           >
             {t.previewAsStudent}
           </button>
           <button
             type="button"
-            class="primary-btn compact"
+            class="secondary-btn compact"
+            disabled={publishing}
             onClick={() => void handleClose()}
           >
             {t.done}
           </button>
+          <button
+            type="button"
+            class="primary-btn compact"
+            disabled={publishing}
+            onClick={() => void handlePublish()}
+          >
+            {publishing ? t.publishing : t.publishToGitHub}
+          </button>
         </div>
       </div>
+
+      {/* 850 MB audio repository warning */}
+      {audioRepoWarning && audioRepoSizeMB !== null && (
+        <div class="warning-banner" role="alert">
+          {t.audioRepoWarning(audioRepoSizeMB)}
+        </div>
+      )}
+
+      {/* Live publish progress */}
+      {publishing && publishProgress && (
+        <section class="publish-progress-card" role="status" aria-live="polite">
+          <div class="publish-progress-row">
+            <span class="publish-progress-label">
+              {publishStageLabel(publishProgress)}
+            </span>
+            <span class="publish-progress-pct">{publishProgress.percent}%</span>
+          </div>
+          <div class="publish-progress-track">
+            <div
+              class="publish-progress-fill"
+              style={{ width: `${Math.max(4, publishProgress.percent)}%` }}
+            />
+          </div>
+        </section>
+      )}
+
+      {/* Publish error — draft is kept safely and can be retried */}
+      {publishError && !publishing && (
+        <section class="publish-error-card" role="alert">
+          <p class="publish-error-message">{publishError}</p>
+          <p class="publish-error-hint">{t.publishErrorHint}</p>
+          <div class="publish-error-actions">
+            <button
+              type="button"
+              class="primary-btn compact"
+              onClick={() => void handlePublish()}
+            >
+              {t.retry}
+            </button>
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => setPublishError(null)}
+            >
+              {t.dismiss}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Main Title */}
       <section class="editor-card">

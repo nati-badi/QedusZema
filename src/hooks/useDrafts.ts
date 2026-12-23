@@ -14,6 +14,7 @@ import {
 } from "../utils/db";
 import { defaultVersionLabel, getVersions } from "../utils/muzmur";
 import { muzmurToDraft, muzmurVersionToDraftVersion } from "../utils/autoFormat";
+import { buildMuzmurBaseSnapshot } from "../utils/serializeMuzmur";
 
 const META_LOCAL_VERSION_MOVES = "localVersionMoves";
 
@@ -38,6 +39,7 @@ export interface DraftsState {
     versionLabel: string
   ) => Promise<{ move: LocalVersionMove; draft: MuzmurDraft }>;
   undoVersionMove: (moveId: string) => Promise<void>;
+  clearMovesForTarget: (targetMuzmurId: string) => Promise<void>;
 }
 
 export function useDrafts(): DraftsState {
@@ -175,10 +177,23 @@ export function useDrafts(): DraftsState {
       const mergedFromIds = Array.from(
         new Set([...(baseDraft.mergedFromIds ?? []), source.id])
       );
+      const sourceSnapshot = buildMuzmurBaseSnapshot(source);
+      const combinedSnapshot = {
+        ...(baseDraft.baseSnapshot ?? {}),
+        ...sourceSnapshot,
+      };
+      const combinedOriginalIds = Array.from(
+        new Set([
+          ...(baseDraft.originalVersionIds ?? []),
+          ...sourceVersions.map((sv) => sv.id),
+        ])
+      );
 
       const updatedDraft: MuzmurDraft = {
         ...baseDraft,
         mergedFromIds,
+        originalVersionIds: combinedOriginalIds,
+        baseSnapshot: combinedSnapshot,
         versions: [...baseDraft.versions, ...appendedDraftVersions],
         updatedAt: Date.now(),
       };
@@ -197,6 +212,14 @@ export function useDrafts(): DraftsState {
     });
   }, []);
 
+  const clearMovesForTarget = useCallback(async (targetMuzmurId: string) => {
+    setLocalMoves((prev) => {
+      const next = prev.filter((m) => m.targetMuzmurId !== targetMuzmurId);
+      void setMeta(META_LOCAL_VERSION_MOVES, next);
+      return next;
+    });
+  }, []);
+
   return {
     ready,
     drafts,
@@ -208,5 +231,6 @@ export function useDrafts(): DraftsState {
     loadDraftAudioBlob,
     moveMuzmurAsVersion,
     undoVersionMove,
+    clearMovesForTarget,
   };
 }

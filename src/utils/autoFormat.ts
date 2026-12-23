@@ -6,6 +6,7 @@ import type {
   MuzmurVersion,
 } from "../types";
 import { defaultVersionLabel, getVersions } from "./muzmur";
+import { buildMuzmurBaseSnapshot } from "./serializeMuzmur";
 
 export interface AutoFormatSummary {
   trimmedSpacesOrLines: number;
@@ -308,13 +309,16 @@ export function muzmurVersionToDraftVersion(
 
 export function muzmurToDraft(muzmur: Muzmur): MuzmurDraft {
   const now = Date.now();
-  const versions = getVersions(muzmur).map((v, i) =>
+  const rawVersions = getVersions(muzmur);
+  const versions = rawVersions.map((v, i) =>
     muzmurVersionToDraftVersion(v, i, muzmur.title)
   );
   return {
     id: generateDraftId(),
     kind: "edit",
     sourceMuzmurId: muzmur.id,
+    originalVersionIds: rawVersions.map((v) => v.id),
+    baseSnapshot: buildMuzmurBaseSnapshot(muzmur),
     title: muzmur.title,
     versions: versions.length > 0 ? versions : [createEmptyDraftVersion(0)],
     createdAt: now,

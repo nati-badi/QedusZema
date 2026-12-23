@@ -7,6 +7,8 @@ interface AddViewProps {
   drafts: MuzmurDraft[];
   localMoves: LocalVersionMove[];
   muzmurs: Muzmur[];
+  audioRepoSizeMB: number | null;
+  audioRepoWarning: boolean;
   onCreateNewDraft: () => void;
   onOpenDraft: (draft: MuzmurDraft) => void;
   onDeleteDraft: (draftId: string) => void;
@@ -33,6 +35,8 @@ export function AddView({
   drafts,
   localMoves,
   muzmurs,
+  audioRepoSizeMB,
+  audioRepoWarning,
   onCreateNewDraft,
   onOpenDraft,
   onDeleteDraft,
@@ -46,7 +50,13 @@ export function AddView({
         <h2 class="section-title">{t.addTabTitle}</h2>
       </div>
 
-      <p class="add-local-note">{t.addLocalOnlyNote}</p>
+      <p class="add-local-note">{t.publishReadyNote}</p>
+
+      {audioRepoWarning && audioRepoSizeMB !== null && (
+        <div class="warning-banner" role="alert">
+          {t.audioRepoWarning(audioRepoSizeMB)}
+        </div>
+      )}
 
       {/* Primary actions */}
       <div class="add-actions-grid">
