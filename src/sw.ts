@@ -244,13 +244,13 @@ sw.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(APP_CACHE_NAME);
-        const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
+        const cached = await cache.match(request.url, { ignoreSearch: true, ignoreVary: true });
         if (cached) return cached;
 
         try {
           const response = await fetch(request);
           if (response.ok) {
-            cache.put(request, response.clone());
+            cache.put(request.url, response.clone());
           }
           return response;
         } catch {

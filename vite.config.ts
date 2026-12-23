@@ -15,12 +15,7 @@ export default defineConfig({
       includeManifestIcons: false,
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,woff,woff2}"],
-        globIgnores: [
-          "**/audio/**",
-          "**/admin-*.js",
-          "**/ocrScan*.js",
-          "**/audioCompress*.js",
-        ],
+        globIgnores: ["**/audio/**"],
       },
       manifest: {
         name: "Qedus Zema · ቅዱስ ዜማ",
