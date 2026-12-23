@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T07:54:15.594Z",
-  "count": 125,
+  "generatedAt": "2026-12-23T08:07:31.896Z",
+  "count": 126,
   "muzmurs": [
     {
       "id": "001",
@@ -2862,6 +2862,26 @@
       ],
       "translation": null,
       "audio": null
+    },
+    {
+      "id": "126",
+      "title": "መጽዐ ቃል",
+      "length": "short",
+      "lineCount": 2,
+      "refrain": [
+        "መጽዐ ቃል እም ደመና ዘይብል /2/",
+        "ዝንቱ ውዕቱ ወልድየ ዘአፈቅር /4/"
+      ],
+      "verses": [],
+      "translation": [
+        "መጣ ቃል ከደመና እንዲዚህ የሚል /2/",
+        "የምወደው የማፈቅረው ልጄ ይህ ነው /4/"
+      ],
+      "audio": {
+        "url": "audio/126.m4a",
+        "size": 855898,
+        "hash": "88d05411d856"
+      }
     }
   ]
 }
