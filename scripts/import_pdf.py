@@ -149,6 +149,8 @@ POST_FIXES = [
     ("መድፀኒት", "መድኃኒት"),
     ("መድፀኒታ", "መድኃኒታ"),
     ("መድፀኒተ", "መድኃኒተ"),
+    ("መድፀነ@ዓለም", "መድኃኔዓለም"),
+    ("በኦሮምኛ በንበ", "በኦሮምኛ ቋንቋ"),
     ("ፀይል", "ኃይል"),
     ("ፀይለ", "ኃይለ"),
     ("ፀይላ", "ኃይላ"),
@@ -318,71 +320,152 @@ def format_mezmur_txt(title: str, raw_lines: list[str]) -> str:
     return "\n".join(out)
 
 
+def parse_toc_sections(pdf_path: Path) -> list[dict]:
+    """Parse all section names and [min_num, max_num] ranges from TOC (pages 1-16)."""
+    lines = extract_pages_lines(pdf_path, 1, 16)
+    sections: list[dict] = []
+    current_sec = None
+    last_num = 0
+
+    for line in lines:
+        # Stop if we hit the start of the body on page 16 (after 1000+)
+        m = re.match(r"^(\d{1,4})\.?\s*(.*)$", line)
+        if m and int(m.group(1)) <= 1200 and ("." in line[:6] or re.match(r"^\d+\s+\S", line)):
+            num = int(m.group(1))
+            if last_num > 900 and num < 50:
+                break
+            last_num = num
+            if current_sec is None:
+                current_sec = {"name": "መዝሙራት", "min_num": num, "max_num": num, "count": 0}
+                sections.append(current_sec)
+            if current_sec["min_num"] is None:
+                current_sec["min_num"] = num
+            current_sec["max_num"] = max(current_sec["max_num"], num)
+            current_sec["count"] += 1
+        else:
+            # Skip pure numbers or tiny fragments
+            if len(line) < 3 or re.fullmatch(r"[\d\s.\-/()]+", line):
+                continue
+            if current_sec and current_sec["count"] == 0:
+                current_sec["name"] = f"{current_sec['name']} {line}".strip()
+            else:
+                current_sec = {"name": line, "min_num": None, "max_num": 0, "count": 0}
+                sections.append(current_sec)
+
+    valid = []
+    for idx, s in enumerate(sections, 1):
+        if s["count"] > 0 and s["min_num"] is not None:
+            s["id"] = f"pl_builtin_sec_{idx:02d}"
+            valid.append(s)
+    return valid
+
+
+def parse_all_body_mezmurs(pdf_path: Path) -> list[dict]:
+    """Parse all numbered mezmurs from the body (pages 16 to end)."""
+    doc = pymupdf.open(str(pdf_path))
+    total_pages = len(doc)
+    lines = extract_pages_lines(pdf_path, 16, total_pages)
+
+    # Find where the body starts on page 16 (first "1." after the TOC ends)
+    start_idx = 0
+    saw_high = False
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\d{1,4})\.\s*(.*)$", line)
+        if m:
+            n = int(m.group(1))
+            if n > 900:
+                saw_high = True
+            elif saw_high and n == 1:
+                start_idx = i
+                break
+
+    items = []
+    current = None
+    num_re = re.compile(r"^(\d{1,4})\.\s*(.*)$")
+
+    for line in lines[start_idx:]:
+        m = num_re.match(line)
+        if m:
+            num = int(m.group(1))
+            rest = m.group(2).strip()
+            if 1 <= num <= 1200:
+                if current and current["lines"]:
+                    items.append(current)
+                current = {"num": num, "title": rest, "lines": []}
+                continue
+        if current is not None:
+            if not current["title"]:
+                current["title"] = line
+            else:
+                current["lines"].append(line)
+
+    if current and current["lines"]:
+        items.append(current)
+    return items
+
+
 def main():
     parser = argparse.ArgumentParser(description="Import mezmurs from PDF into QedusZema")
     parser.add_argument("--pdf", type=Path, default=DEFAULT_PDF)
     parser.add_argument("--dry-run", action="store_true", help="Do not write files")
+    parser.add_argument("--list-sections", action="store_true", help="List detected TOC sections")
     args = parser.parse_args()
 
-    # Test batch: Section 1 (የዓውደ ዓመት መዝሙራት, #1-14) and Section 2 (የመስቀል መዝሙራት, #15-57)
-    sections = [
-        {
-            "id": "pl_builtin_awde_amet",
-            "name": "የዓውደ ዓመት መዝሙራት",
-            "start_page": 16,
-            "end_page": 20,
-            "min_num": 1,
-            "max_num": 14,
-        },
-        {
-            "id": "pl_builtin_meskel",
-            "name": "የመስቀል መዝሙራት",
-            "start_page": 20,
-            "end_page": 25,
-            "min_num": 15,
-            "max_num": 57,
-        },
-    ]
+    sections = parse_toc_sections(args.pdf)
+    if args.list_sections:
+        for s in sections:
+            print(f"{s['id']} [{s['min_num']:4d}-{s['max_num']:4d}] ({s['count']:3d}) {s['name']}")
+        print(f"\nTotal sections: {len(sections)}")
+        return
 
     existing_titles = load_existing_titles(CONTENT_DIR)
     next_id_file = CONTENT_DIR / ".next-id"
     next_id = int(next_id_file.read_text(encoding="utf-8").strip()) if next_id_file.exists() else 1
 
-    playlists = []
+    all_mezmurs = parse_all_body_mezmurs(args.pdf)
+    section_ids_map: dict[str, list[str]] = {s["id"]: [] for s in sections}
     added_count = 0
     skipped_dups = 0
 
-    for sec in sections:
-        lines = extract_pages_lines(args.pdf, sec["start_page"], sec["end_page"])
-        mezmurs = parse_mezmurs_from_lines(lines, sec["min_num"], sec["max_num"])
-        pl_ids: list[str] = []
+    for m in all_mezmurs:
+        num = m["num"]
+        title = m["title"].strip()
+        if not title:
+            continue
 
-        for m in mezmurs:
-            norm = normalize_title(m["title"])
-            if norm in existing_titles:
-                existing_id = existing_titles[norm]
-                pl_ids.append(existing_id)
-                skipped_dups += 1
-                print(f"  [DUP -> #{existing_id}] {m['num']}. {m['title']}")
-                continue
+        # Find matching section by number range
+        sec_id = None
+        for s in sections:
+            if s["min_num"] <= num <= s["max_num"]:
+                sec_id = s["id"]
+                break
 
-            new_id = str(next_id).zfill(3)
+        norm = normalize_title(title)
+        if norm in existing_titles:
+            muzmur_id = existing_titles[norm]
+            skipped_dups += 1
+        else:
+            muzmur_id = str(next_id).zfill(3)
             next_id += 1
-            existing_titles[norm] = new_id
-            pl_ids.append(new_id)
+            existing_titles[norm] = muzmur_id
             added_count += 1
-
-            txt_content = format_mezmur_txt(m["title"], m["lines"])
+            txt_content = format_mezmur_txt(title, m["lines"])
             if not args.dry_run:
-                (CONTENT_DIR / f"{new_id}.txt").write_text(txt_content, encoding="utf-8")
-            print(f"  [NEW #{new_id}] {m['num']}. {m['title']}")
+                (CONTENT_DIR / f"{muzmur_id}.txt").write_text(txt_content, encoding="utf-8")
 
-        playlists.append({
-            "id": sec["id"],
-            "name": sec["name"],
-            "muzmurIds": pl_ids,
-            "builtIn": True,
-        })
+        if sec_id and muzmur_id not in section_ids_map[sec_id]:
+            section_ids_map[sec_id].append(muzmur_id)
+
+    playlists = []
+    for s in sections:
+        ids = section_ids_map[s["id"]]
+        if ids:
+            playlists.append({
+                "id": s["id"],
+                "name": s["name"],
+                "muzmurIds": ids,
+                "builtIn": True,
+            })
 
     if not args.dry_run:
         next_id_file.write_text(f"{next_id}\n", encoding="utf-8")
@@ -391,7 +474,7 @@ def main():
             encoding="utf-8",
         )
 
-    print(f"\nDone! Added: {added_count}, Linked existing duplicates: {skipped_dups}, Playlists: {len(playlists)}")
+    print(f"Done! Parsed: {len(all_mezmurs)}, Added new: {added_count}, Linked existing/dups: {skipped_dups}, Playlists: {len(playlists)}")
 
 
 if __name__ == "__main__":
