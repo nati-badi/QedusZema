@@ -24,6 +24,8 @@ export interface Strings {
   clearFilters: string;
   muzmurCount: (shown: number, total: number) => string;
   loadMore: (remaining: number) => string;
+  shareLyrics: string;
+  copiedLyrics: string;
   themeAuto: string;
   themeLight: string;
   themeDark: string;
@@ -342,6 +344,8 @@ const en: Strings = {
   muzmurCount: (shown, total) =>
     shown === total ? `${total} muzmurs` : `${shown} of ${total} muzmurs`,
   loadMore: (remaining) => `Load more (${remaining} left)`,
+  shareLyrics: "Share / Copy lyrics",
+  copiedLyrics: "Copied!",
   themeAuto: "Auto",
   themeLight: "Light",
   themeDark: "Dark",
@@ -656,6 +660,8 @@ const am: Strings = {
   muzmurCount: (shown, total) =>
     shown === total ? `${total} መዝሙሮች` : `${shown} ከ ${total} መዝሙሮች`,
   loadMore: (remaining) => `ተጨማሪ አሳይ (${remaining} ቀሪ)`,
+  shareLyrics: "ግጥሙን አጋራ / ቅዳ",
+  copiedLyrics: "ተቀድቷል!",
   themeAuto: "ራስ-ሰር",
   themeLight: "ብሩህ",
   themeDark: "ጨለማ",

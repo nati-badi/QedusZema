@@ -8,6 +8,7 @@ import type {
 import type { Strings } from "../i18n";
 import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
+import { normalizeAmharicForSearch } from "../utils/amharic";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
 export interface MuzmurListItem {
@@ -41,6 +42,20 @@ interface MuzmurListProps {
 
 const PAGE_SIZE = 50;
 
+const ETHIOPIC_FAMILIES = [
+  "ሀ", "ለ", "መ", "ረ", "ሰ", "ሸ", "ቀ", "በ", "ተ", "ነ",
+  "አ", "ከ", "ወ", "ዘ", "የ", "ደ", "ገ", "ጠ", "ጨ", "ጸ", "ፈ",
+];
+
+function getEthiopicFamily(title: string): string | null {
+  const norm = normalizeAmharicForSearch(title);
+  if (!norm) return null;
+  const code = norm.charCodeAt(0);
+  if (code < 0x1200 || code > 0x135a) return null;
+  const base = code - ((code - 0x1200) % 8);
+  return String.fromCharCode(base);
+}
+
 export function MuzmurList({
   t,
   items,
@@ -64,6 +79,7 @@ export function MuzmurList({
   onDeleteMuzmur,
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [letterFilter, setLetterFilter] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [menuTarget, setMenuTarget] = useState<{
@@ -71,14 +87,23 @@ export function MuzmurList({
     version: MuzmurVersion;
   } | null>(null);
 
+  // Reset letter filter when user types a search query
+  useEffect(() => {
+    if (searchQuery.trim()) setLetterFilter(null);
+  }, [searchQuery]);
+
   // Reset batch size whenever search or filters change
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, lengthFilter, categoryFilter]);
+  }, [searchQuery, lengthFilter, categoryFilter, letterFilter]);
 
-  const hasMore = visibleCount < items.length;
-  const remainingCount = items.length - visibleCount;
-  const visibleItems = hasMore ? items.slice(0, visibleCount) : items;
+  const activeItems = letterFilter
+    ? items.filter((it) => getEthiopicFamily(it.muzmur.title) === letterFilter)
+    : items;
+
+  const hasMore = visibleCount < activeItems.length;
+  const remainingCount = activeItems.length - visibleCount;
+  const visibleItems = hasMore ? activeItems.slice(0, visibleCount) : activeItems;
 
   // Automatically load the next batch as the user scrolls near the bottom
   useEffect(() => {
@@ -89,14 +114,16 @@ export function MuzmurList({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, items.length));
+          setVisibleCount((prev) =>
+            Math.min(prev + PAGE_SIZE, activeItems.length)
+          );
         }
       },
       { rootMargin: "320px 0px" }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, items.length]);
+  }, [hasMore, activeItems.length]);
 
   const lengthOptions: { id: LengthFilter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -366,9 +393,32 @@ export function MuzmurList({
             </span>
           </div>
         )}
+        {!searchQuery.trim() && items.length > 30 && (
+          <div class="alpha-jump-bar" role="navigation" aria-label="ሀ-ፐ">
+            <button
+              type="button"
+              class={`alpha-pill ${letterFilter === null ? "active" : ""}`}
+              onClick={() => setLetterFilter(null)}
+            >
+              {t.filterAll}
+            </button>
+            {ETHIOPIC_FAMILIES.map((ch) => (
+              <button
+                key={ch}
+                type="button"
+                class={`alpha-pill ${letterFilter === ch ? "active" : ""}`}
+                onClick={() =>
+                  setLetterFilter((prev) => (prev === ch ? null : ch))
+                }
+              >
+                {ch}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {items.length === 0 ? (
+      {activeItems.length === 0 ? (
         <div class="empty-state">
           <p class="empty-title">{t.noResultsTitle}</p>
           <p class="empty-hint">{t.noResultsHint}</p>
@@ -379,6 +429,7 @@ export function MuzmurList({
               onSearchChange("");
               onLengthFilterChange("all");
               onCategoryFilterChange("all");
+              setLetterFilter(null);
             }}
           >
             {t.clearFilters}
@@ -387,11 +438,12 @@ export function MuzmurList({
       ) : (
         <>
           <ul class="muzmur-list" role="list">
-            {visibleItems.map(({ muzmur: m, matchedVersionId }) => {
+            {visibleItems.map(({ muzmur: m, matchedVersionId, previewLine }) => {
               const fav = isFavorite(m);
               const versions = getVersions(m);
               const hasAudio = versions.some((v) => Boolean(v.audio));
               const versionCount = versions.length;
+              const showPreview = Boolean(searchQuery.trim() && previewLine);
               const defaultVersion =
                 (matchedVersionId
                   ? versions.find((v) => v.id === matchedVersionId)
@@ -406,6 +458,9 @@ export function MuzmurList({
                   >
                     <div class="muzmur-row-main">
                       <span class="muzmur-title">{m.title}</span>
+                      {showPreview && (
+                        <span class="muzmur-preview">{previewLine}</span>
+                      )}
                     </div>
                     {(versionCount > 1 || hasAudio) && (
                       <div class="muzmur-row-badges" aria-hidden="true">

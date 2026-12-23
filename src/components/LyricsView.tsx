@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion } from "../types";
 import type { Strings } from "../i18n";
 import type { DownloadsState } from "../hooks/useDownloads";
@@ -25,6 +25,8 @@ interface LyricsViewProps {
   onDelete?: () => Promise<void>;
   deleting?: boolean;
   deleteError?: string | null;
+  onPrevMuzmur?: () => void;
+  onNextMuzmur?: () => void;
 }
 
 const MIN_FONT = 15;
@@ -66,8 +68,47 @@ export function LyricsView({
   onDelete,
   deleting,
   deleteError,
+  onPrevMuzmur,
+  onNextMuzmur,
 }: LyricsViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Keep screen awake while viewing lyrics (Wake Lock API)
+  useEffect(() => {
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+
+    const requestLock = async () => {
+      if (!nav.wakeLock || document.visibilityState !== "visible") return;
+      try {
+        const lock = await nav.wakeLock.request("screen");
+        if (cancelled) {
+          void lock.release();
+        } else {
+          sentinel = lock;
+        }
+      } catch {
+        // Ignore unsupported or battery-saver denials
+      }
+    };
+
+    void requestLock();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void requestLock();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (sentinel) void sentinel.release().catch(() => {});
+    };
+  }, []);
 
   const versions = getVersions(muzmur);
   const activeVersion =
@@ -81,7 +122,54 @@ export function LyricsView({
   const isDl = downloads ? downloads.isDownloaded(dlItem) : false;
   const activeDl = downloads ? downloads.activeDownloads[activeVersion.id] : undefined;
 
+  const handleShareLyrics = async () => {
+    const parts: string[] = [muzmur.title];
+    if (activeVersion.refrain.length > 0) {
+      parts.push("", ...activeVersion.refrain);
+    }
+    for (const verse of activeVersion.verses) {
+      parts.push("", "አዝ፡-", ...verse);
+    }
+    if (activeVersion.translation && activeVersion.translation.length > 0) {
+      parts.push("", "--- ትርጉም ---", ...activeVersion.translation);
+    }
+    const text = parts.join("\n");
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: muzmur.title, text });
+        setMenuOpen(false);
+        return;
+      } catch {
+        // Fall through to clipboard if user cancelled or share unsupported
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
   const menuItems: ActionSheetItem[] = [
+    {
+      id: "share",
+      label: copied ? t.copiedLyrics : t.shareLyrics,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+        </svg>
+      ),
+      onClick: () => {
+        void handleShareLyrics();
+      },
+    },
     {
       id: "playlist",
       label: t.addToPlaylist,
@@ -217,7 +305,31 @@ export function LyricsView({
         />
       )}
 
-      <main class="page-container lyrics-page">
+      <main
+        class="page-container lyrics-page"
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) {
+            touchStartRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          }
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartRef.current;
+          touchStartRef.current = null;
+          if (!start || e.changedTouches.length !== 1) return;
+          const dx = e.changedTouches[0].clientX - start.x;
+          const dy = e.changedTouches[0].clientY - start.y;
+          if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            if (dx < 0 && onNextMuzmur) {
+              onNextMuzmur();
+            } else if (dx > 0 && onPrevMuzmur) {
+              onPrevMuzmur();
+            }
+          }
+        }}
+      >
         <div class="lyrics-header compact">
           <div class="lyrics-header-main">
             <h2 class="lyrics-title">{muzmur.title}</h2>

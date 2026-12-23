@@ -756,6 +756,22 @@ export function App() {
           }
           deleting={deletingMuzmur}
           deleteError={deleteError}
+          onPrevMuzmur={(() => {
+            const idx = filteredItems.findIndex(
+              (it) => it.muzmur.id === resolvedSelection.muzmur.id
+            );
+            if (idx <= 0) return undefined;
+            const prev = filteredItems[idx - 1];
+            return () => openMuzmur(prev.muzmur, prev.matchedVersionId);
+          })()}
+          onNextMuzmur={(() => {
+            const idx = filteredItems.findIndex(
+              (it) => it.muzmur.id === resolvedSelection.muzmur.id
+            );
+            if (idx < 0 || idx >= filteredItems.length - 1) return undefined;
+            const next = filteredItems[idx + 1];
+            return () => openMuzmur(next.muzmur, next.matchedVersionId);
+          })()}
         />
       ) : activeTab === "add" && admin.isAdmin ? (
         <AddView
