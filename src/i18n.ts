@@ -23,6 +23,7 @@ export interface Strings {
   noResultsHint: string;
   clearFilters: string;
   muzmurCount: (shown: number, total: number) => string;
+  loadMore: (remaining: number) => string;
   themeAuto: string;
   themeLight: string;
   themeDark: string;
@@ -340,6 +341,7 @@ const en: Strings = {
   clearFilters: "Show all",
   muzmurCount: (shown, total) =>
     shown === total ? `${total} muzmurs` : `${shown} of ${total} muzmurs`,
+  loadMore: (remaining) => `Load more (${remaining} left)`,
   themeAuto: "Auto",
   themeLight: "Light",
   themeDark: "Dark",
@@ -653,6 +655,7 @@ const am: Strings = {
   clearFilters: "ሁሉንም አሳይ",
   muzmurCount: (shown, total) =>
     shown === total ? `${total} መዝሙሮች` : `${shown} ከ ${total} መዝሙሮች`,
+  loadMore: (remaining) => `ተጨማሪ አሳይ (${remaining} ቀሪ)`,
   themeAuto: "ራስ-ሰር",
   themeLight: "ብሩህ",
   themeDark: "ጨለማ",

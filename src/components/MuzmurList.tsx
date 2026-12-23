@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type {
   CategoryFilter,
   LengthFilter,
@@ -39,6 +39,8 @@ interface MuzmurListProps {
   onDeleteMuzmur?: (m: Muzmur) => Promise<void>;
 }
 
+const PAGE_SIZE = 50;
+
 export function MuzmurList({
   t,
   items,
@@ -62,10 +64,39 @@ export function MuzmurList({
   onDeleteMuzmur,
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [menuTarget, setMenuTarget] = useState<{
     muzmur: Muzmur;
     version: MuzmurVersion;
   } | null>(null);
+
+  // Reset batch size whenever search or filters change
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchQuery, lengthFilter, categoryFilter]);
+
+  const hasMore = visibleCount < items.length;
+  const remainingCount = items.length - visibleCount;
+  const visibleItems = hasMore ? items.slice(0, visibleCount) : items;
+
+  // Automatically load the next batch as the user scrolls near the bottom
+  useEffect(() => {
+    if (!hasMore) return;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, items.length));
+        }
+      },
+      { rootMargin: "320px 0px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, items.length]);
 
   const lengthOptions: { id: LengthFilter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -354,71 +385,88 @@ export function MuzmurList({
           </button>
         </div>
       ) : (
-        <ul class="muzmur-list" role="list">
-          {items.map(({ muzmur: m, matchedVersionId }) => {
-            const fav = isFavorite(m);
-            const versions = getVersions(m);
-            const defaultVersion =
-              (matchedVersionId
-                ? versions.find((v) => v.id === matchedVersionId)
-                : null) ?? versions[0];
+        <>
+          <ul class="muzmur-list" role="list">
+            {visibleItems.map(({ muzmur: m, matchedVersionId }) => {
+              const fav = isFavorite(m);
+              const versions = getVersions(m);
+              const defaultVersion =
+                (matchedVersionId
+                  ? versions.find((v) => v.id === matchedVersionId)
+                  : null) ?? versions[0];
 
-            return (
-              <li key={m.id} class="muzmur-row-wrap">
-                <button
-                  type="button"
-                  class="muzmur-row"
-                  onClick={() => onSelectMuzmur(m, matchedVersionId)}
-                >
-                  <div class="muzmur-row-main">
-                    <span class="muzmur-title">{m.title}</span>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  class={`row-heart-btn ${fav ? "active" : ""}`}
-                  onClick={() => onToggleFavorite(m)}
-                  aria-label={fav ? t.favoriteRemove : t.favoriteAdd}
-                  aria-pressed={fav}
-                >
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill={fav ? "currentColor" : "none"}
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
+              return (
+                <li key={m.id} class="muzmur-row-wrap">
+                  <button
+                    type="button"
+                    class="muzmur-row"
+                    onClick={() => onSelectMuzmur(m, matchedVersionId)}
                   >
-                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  class="row-more-btn"
-                  onClick={() =>
-                    setMenuTarget({ muzmur: m, version: defaultVersion })
-                  }
-                  aria-label={`${t.moreActions}: ${m.title}`}
-                >
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
+                    <div class="muzmur-row-main">
+                      <span class="muzmur-title">{m.title}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class={`row-heart-btn ${fav ? "active" : ""}`}
+                    onClick={() => onToggleFavorite(m)}
+                    aria-label={fav ? t.favoriteRemove : t.favoriteAdd}
+                    aria-pressed={fav}
                   >
-                    <circle cx="5" cy="12" r="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <circle cx="19" cy="12" r="2" />
-                  </svg>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill={fav ? "currentColor" : "none"}
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="row-more-btn"
+                    onClick={() =>
+                      setMenuTarget({ muzmur: m, version: defaultVersion })
+                    }
+                    aria-label={`${t.moreActions}: ${m.title}`}
+                  >
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="12" r="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <circle cx="19" cy="12" r="2" />
+                    </svg>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {hasMore && (
+            <div ref={loadMoreRef} class="load-more-wrap">
+              <button
+                type="button"
+                class="secondary-btn load-more-btn"
+                onClick={() =>
+                  setVisibleCount((prev) =>
+                    Math.min(prev + PAGE_SIZE, items.length)
+                  )
+                }
+              >
+                {t.loadMore(remainingCount)}
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {/* Filter Bottom Sheet */}

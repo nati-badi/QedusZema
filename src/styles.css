@@ -268,6 +268,17 @@ textarea {
   gap: 10px;
 }
 
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 8px;
+}
+
+.load-more-btn {
+  width: 100%;
+  max-width: 320px;
+}
+
 .muzmur-row {
   width: 100%;
   min-height: 64px;
