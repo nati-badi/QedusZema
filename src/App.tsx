@@ -8,6 +8,7 @@ import type {
   MuzmurDraft,
   MuzmurVersion,
   PlayerTrack,
+  Playlist,
   PublishProgress,
   TabId,
   ThemeMode,
@@ -127,6 +128,7 @@ export function App() {
   );
 
   const [rawMuzmurs, setRawMuzmurs] = useState<Muzmur[]>([]);
+  const [builtInPlaylists, setBuiltInPlaylists] = useState<Playlist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -274,6 +276,7 @@ export function App() {
       const cached = await getCachedCatalog();
       if (cached && Array.isArray(cached.muzmurs) && cached.muzmurs.length > 0) {
         setRawMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(cached.muzmurs)));
+        setBuiltInPlaylists(cached.playlists ?? []);
         setLoading(false);
         hasCached = true;
       }
@@ -287,6 +290,7 @@ export function App() {
       const data: Catalog = await res.json();
       lastCatalogCheckRef.current = Date.now();
       setRawMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(data.muzmurs ?? [])));
+      setBuiltInPlaylists(data.playlists ?? []);
       setError(false);
       void saveCachedCatalog(data);
     } catch {
@@ -786,7 +790,7 @@ export function App() {
       ) : activeTab === "playlists" ? (
         <PlaylistsView
           t={t}
-          playlists={userData.playlists}
+          playlists={[...builtInPlaylists, ...userData.playlists]}
           muzmurs={muzmurs}
           selectedPlaylistId={selectedPlaylistId}
           onSelectPlaylistId={setSelectedPlaylistId}

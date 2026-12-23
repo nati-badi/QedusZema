@@ -495,6 +495,27 @@ function runCatalogOnly(contentDir, outDir, audioBaseUrl) {
   const muzmurs = buildCatalogFromEntries(parsedEntries, problems);
   const nextId = syncNextIdFile(contentDir, sortedIds);
 
+  let builtInPlaylists = [];
+  const playlistsFile = path.join(contentDir, "playlists.json");
+  if (fs.existsSync(playlistsFile)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(playlistsFile, "utf8"));
+      if (Array.isArray(raw)) {
+        const now = Date.now();
+        builtInPlaylists = raw.map((p) => ({
+          id: String(p.id),
+          name: String(p.name),
+          muzmurIds: Array.isArray(p.muzmurIds) ? p.muzmurIds.map(String) : [],
+          createdAt: Number(p.createdAt) || now,
+          updatedAt: Number(p.updatedAt) || now,
+          builtIn: true,
+        }));
+      }
+    } catch (err) {
+      problems.push(`playlists.json: failed to parse (${err.message})`);
+    }
+  }
+
   fs.mkdirSync(outDir, { recursive: true });
   const catalogPath = path.join(outDir, "catalog.json");
   const catalog = {
@@ -502,6 +523,7 @@ function runCatalogOnly(contentDir, outDir, audioBaseUrl) {
     generatedAt: new Date().toISOString(),
     count: muzmurs.length,
     muzmurs,
+    ...(builtInPlaylists.length > 0 ? { playlists: builtInPlaylists } : {}),
   };
   fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + "\n", "utf8");
 

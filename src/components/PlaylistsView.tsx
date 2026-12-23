@@ -209,7 +209,7 @@ export function PlaylistsView({
             setReorderMode(false);
           }}
           rightActions={
-            reorderMode ? (
+            selectedPlaylist.builtIn ? undefined : reorderMode ? (
               <button
                 type="button"
                 class="primary-btn compact"

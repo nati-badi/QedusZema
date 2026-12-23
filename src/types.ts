@@ -43,6 +43,7 @@ export interface Catalog {
   generatedAt: string;
   count: number;
   muzmurs: Muzmur[];
+  playlists?: Playlist[];
 }
 
 export type LengthFilter = "all" | "short" | "long";
@@ -64,6 +65,7 @@ export interface Playlist {
   muzmurIds: string[];
   createdAt: number;
   updatedAt: number;
+  builtIn?: boolean;
 }
 
 export interface DraftAudioMeta {
