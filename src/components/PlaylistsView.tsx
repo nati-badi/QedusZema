@@ -2,11 +2,15 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion, PlayerTrack, Playlist } from "../types";
 import type { Strings } from "../i18n";
 import { findVersionById, getVersions, toPlayerTrack } from "../utils/muzmur";
+import { TopBar } from "./TopBar";
+import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
 interface PlaylistsViewProps {
   t: Strings;
   playlists: Playlist[];
   muzmurs: Muzmur[];
+  selectedPlaylistId: string | null;
+  onSelectPlaylistId: (id: string | null) => void;
   onCreatePlaylist: (name: string) => Playlist | null;
   onRenamePlaylist: (id: string, name: string) => void;
   onDeletePlaylist: (id: string) => void;
@@ -26,6 +30,8 @@ export function PlaylistsView({
   t,
   playlists,
   muzmurs,
+  selectedPlaylistId,
+  onSelectPlaylistId,
   onCreatePlaylist,
   onRenamePlaylist,
   onDeletePlaylist,
@@ -34,11 +40,13 @@ export function PlaylistsView({
   onSelectMuzmur,
   onPlayAll,
 }: PlaylistsViewProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [reorderMode, setReorderMode] = useState(false);
+  const [detailMenuOpen, setDetailMenuOpen] = useState(false);
+  const [rowMenuEntry, setRowMenuEntry] = useState<ResolvedPlaylistEntry | null>(null);
 
   // Pointer-based drag & reorder state (works on mobile touch & desktop mouse)
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -48,8 +56,11 @@ export function PlaylistsView({
   const overIndexRef = useRef<number | null>(null);
 
   const selectedPlaylist = useMemo(
-    () => (selectedId ? playlists.find((p) => p.id === selectedId) ?? null : null),
-    [playlists, selectedId]
+    () =>
+      selectedPlaylistId
+        ? playlists.find((p) => p.id === selectedPlaylistId) ?? null
+        : null,
+    [playlists, selectedPlaylistId]
   );
 
   const handleCreate = (e: Event) => {
@@ -57,6 +68,7 @@ export function PlaylistsView({
     if (!newName.trim()) return;
     onCreatePlaylist(newName);
     setNewName("");
+    setCreateSheetOpen(false);
   };
 
   const handleRenameSubmit = (e: Event) => {
@@ -70,7 +82,7 @@ export function PlaylistsView({
   const handleDelete = (pl: Playlist) => {
     if (window.confirm(t.confirmDeletePlaylist(pl.name))) {
       onDeletePlaylist(pl.id);
-      if (selectedId === pl.id) setSelectedId(null);
+      if (selectedPlaylistId === pl.id) onSelectPlaylistId(null);
     }
   };
 
@@ -131,84 +143,124 @@ export function PlaylistsView({
       .map((entry) => toPlayerTrack(entry.muzmur, entry.version))
       .filter((tr): tr is PlayerTrack => Boolean(tr));
 
-    return (
-      <main class="page-container">
-        <div class="playlist-detail-top">
-          <button
-            type="button"
-            class="icon-text-btn"
-            onClick={() => {
-              setSelectedId(null);
-              setReorderMode(false);
-            }}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-            <span>{t.playlistsTitle}</span>
-          </button>
+    const detailMenuItems: ActionSheetItem[] = [];
+    if (items.length > 1) {
+      detailMenuItems.push({
+        id: "reorder",
+        label: t.reorder,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        ),
+        onClick: () => {
+          setDetailMenuOpen(false);
+          setReorderMode(true);
+        },
+      });
+    }
+    detailMenuItems.push({
+      id: "rename",
+      label: t.rename,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      ),
+      onClick: () => {
+        setDetailMenuOpen(false);
+        setRenamingId(selectedPlaylist.id);
+        setRenameValue(selectedPlaylist.name);
+      },
+    });
 
-          <div class="playlist-detail-actions">
-            {items.length > 1 && (
+    const detailDangerItems: ActionSheetItem[] = [
+      {
+        id: "delete",
+        label: t.delete,
+        danger: true,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          </svg>
+        ),
+        onClick: () => {
+          setDetailMenuOpen(false);
+          handleDelete(selectedPlaylist);
+        },
+      },
+    ];
+
+    return (
+      <>
+        <TopBar
+          t={t}
+          showBack={true}
+          title={selectedPlaylist.name}
+          onBack={() => {
+            onSelectPlaylistId(null);
+            setReorderMode(false);
+          }}
+          rightActions={
+            reorderMode ? (
               <button
                 type="button"
-                class={`dl-action-btn ${reorderMode ? "primary" : ""}`}
-                onClick={() => setReorderMode((v) => !v)}
-                aria-pressed={reorderMode}
+                class="primary-btn compact"
+                onClick={() => setReorderMode(false)}
               >
-                {reorderMode ? t.done : t.reorder}
+                {t.done}
               </button>
-            )}
-            <button
-              type="button"
-              class="dl-action-btn"
-              onClick={() => {
-                setRenamingId(selectedPlaylist.id);
-                setRenameValue(selectedPlaylist.name);
-              }}
-            >
-              {t.rename}
-            </button>
-            <button
-              type="button"
-              class="dl-action-btn danger"
-              onClick={() => handleDelete(selectedPlaylist)}
-            >
-              {t.delete}
-            </button>
-          </div>
-        </div>
+            ) : (
+              <button
+                type="button"
+                class="top-bar-icon-btn"
+                onClick={() => setDetailMenuOpen(true)}
+                aria-label={t.moreActions}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <circle cx="19" cy="12" r="2" />
+                </svg>
+              </button>
+            )
+          }
+        />
 
-        {renamingId === selectedPlaylist.id ? (
-          <form class="inline-form" onSubmit={handleRenameSubmit}>
-            <label class="sr-only" for="rename-playlist-input">
-              {t.playlistNameLabel}
-            </label>
-            <input
-              id="rename-playlist-input"
-              type="text"
-              class="text-input"
-              value={renameValue}
-              onInput={(e) => setRenameValue(e.currentTarget.value)}
-            />
-            <button type="submit" class="primary-btn compact" disabled={!renameValue.trim()}>
-              {t.save}
-            </button>
-            <button
-              type="button"
-              class="secondary-btn compact"
-              onClick={() => setRenamingId(null)}
-            >
-              {t.cancel}
-            </button>
-          </form>
-        ) : (
-          <div class="section-header">
-            <div>
-              <h2 class="section-title">{selectedPlaylist.name}</h2>
+        <main class="page-container">
+          {renamingId === selectedPlaylist.id ? (
+            <form class="inline-form rename-form" onSubmit={handleRenameSubmit}>
+              <label class="sr-only" for="rename-playlist-input">
+                {t.playlistNameLabel}
+              </label>
+              <input
+                id="rename-playlist-input"
+                type="text"
+                class="text-input"
+                value={renameValue}
+                onInput={(e) => setRenameValue(e.currentTarget.value)}
+              />
+              <button type="submit" class="primary-btn compact" disabled={!renameValue.trim()}>
+                {t.save}
+              </button>
+              <button
+                type="button"
+                class="secondary-btn compact"
+                onClick={() => setRenamingId(null)}
+              >
+                {t.cancel}
+              </button>
+            </form>
+          ) : (
+            <div class="section-header">
               <span class="meta-note">{t.playlistCount(items.length)}</span>
-            </div>
-            <div class="playlist-play-actions">
               {playableTracks.length > 0 && (
                 <button
                   type="button"
@@ -222,111 +274,170 @@ export function PlaylistsView({
                 </button>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {items.length === 0 ? (
-          <div class="empty-state">
-            <p class="empty-hint">{t.playlistEmptyHint}</p>
-          </div>
-        ) : (
-          <ul class="muzmur-list" role="list" ref={listRef}>
-            {items.map((entry, idx) => {
-              const { storedId, muzmur: m, version: v } = entry;
-              const isMulti = getVersions(m).length > 1;
-              const isDragging = dragIndex === idx;
-              const isDropTarget =
-                dragIndex !== null && overIndex === idx && dragIndex !== idx;
+          {items.length === 0 ? (
+            <div class="empty-state">
+              <p class="empty-hint">{t.playlistEmptyHint}</p>
+            </div>
+          ) : (
+            <ul class="muzmur-list" role="list" ref={listRef}>
+              {items.map((entry, idx) => {
+                const { storedId, muzmur: m, version: v } = entry;
+                const isMulti = getVersions(m).length > 1;
+                const isDragging = dragIndex === idx;
+                const isDropTarget =
+                  dragIndex !== null && overIndex === idx && dragIndex !== idx;
 
-              return (
-                <li
-                  key={`${storedId}_${idx}`}
-                  class={`playlist-item-row ${isDragging ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""}`}
-                >
-                  <button
-                    type="button"
-                    class="drag-handle"
-                    aria-label={t.reorder}
-                    onPointerDown={(e) => handleDragStart(idx, e)}
-                    onPointerMove={handleDragMove}
-                    onPointerUp={() => handleDragEnd(selectedPlaylist.id)}
-                    onPointerCancel={() => handleDragEnd(selectedPlaylist.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowUp" && idx > 0) {
-                        e.preventDefault();
-                        onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1);
-                      } else if (e.key === "ArrowDown" && idx < items.length - 1) {
-                        e.preventDefault();
-                        onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1);
-                      }
-                    }}
+                return (
+                  <li
+                    key={`${storedId}_${idx}`}
+                    class={`playlist-item-row ${isDragging ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""}`}
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="9" cy="6" r="1.6" />
-                      <circle cx="15" cy="6" r="1.6" />
-                      <circle cx="9" cy="12" r="1.6" />
-                      <circle cx="15" cy="12" r="1.6" />
-                      <circle cx="9" cy="18" r="1.6" />
-                      <circle cx="15" cy="18" r="1.6" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="muzmur-row"
-                    onClick={() => onSelectMuzmur(m, v.id)}
-                  >
-                    <div class="muzmur-row-main">
-                      <span class="muzmur-title-line">
-                        <span class="muzmur-title">{v.title || m.title}</span>
-                        {isMulti && (
-                          <span class="version-badge">{v.label}</span>
-                        )}
-                      </span>
-                      {v.refrain[0] && (
-                        <span class="muzmur-preview">{v.refrain[0]}</span>
-                      )}
-                    </div>
-                  </button>
-                  {reorderMode ? (
-                    <div class="reorder-btn-group">
+                    {reorderMode && (
                       <button
                         type="button"
-                        class="mini-icon-btn"
-                        disabled={idx === 0}
-                        onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1)}
-                        aria-label={t.moveUp}
-                        title={t.moveUp}
+                        class="drag-handle"
+                        aria-label={t.reorder}
+                        onPointerDown={(e) => handleDragStart(idx, e)}
+                        onPointerMove={handleDragMove}
+                        onPointerUp={() => handleDragEnd(selectedPlaylist.id)}
+                        onPointerCancel={() => handleDragEnd(selectedPlaylist.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp" && idx > 0) {
+                            e.preventDefault();
+                            onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1);
+                          } else if (e.key === "ArrowDown" && idx < items.length - 1) {
+                            e.preventDefault();
+                            onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1);
+                          }
+                        }}
                       >
-                        ↑
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="9" cy="6" r="1.6" />
+                          <circle cx="15" cy="6" r="1.6" />
+                          <circle cx="9" cy="12" r="1.6" />
+                          <circle cx="15" cy="12" r="1.6" />
+                          <circle cx="9" cy="18" r="1.6" />
+                          <circle cx="15" cy="18" r="1.6" />
+                        </svg>
                       </button>
-                      <button
-                        type="button"
-                        class="mini-icon-btn"
-                        disabled={idx === items.length - 1}
-                        onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1)}
-                        aria-label={t.moveDown}
-                        title={t.moveDown}
-                      >
-                        ↓
-                      </button>
-                    </div>
-                  ) : (
+                    )}
                     <button
                       type="button"
-                      class="mini-icon-btn danger"
-                      onClick={() => onRemoveFromPlaylist(selectedPlaylist.id, storedId)}
-                      aria-label={t.removeFromPlaylist}
-                      title={t.removeFromPlaylist}
+                      class="muzmur-row"
+                      onClick={() => onSelectMuzmur(m, v.id)}
                     >
-                      ×
+                      <div class="muzmur-row-main">
+                        <span class="muzmur-title-line">
+                          <span class="muzmur-title">{v.title || m.title}</span>
+                          {isMulti && (
+                            <span class="version-badge">{v.label}</span>
+                          )}
+                        </span>
+                      </div>
                     </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </main>
+                    {reorderMode ? (
+                      <div class="reorder-btn-group">
+                        <button
+                          type="button"
+                          class="mini-icon-btn"
+                          disabled={idx === 0}
+                          onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1)}
+                          aria-label={t.moveUp}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          class="mini-icon-btn"
+                          disabled={idx === items.length - 1}
+                          onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1)}
+                          aria-label={t.moveDown}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        class="row-more-btn"
+                        onClick={() => setRowMenuEntry(entry)}
+                        aria-label={`${t.moreActions}: ${v.title || m.title}`}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="12" r="2" />
+                          <circle cx="12" cy="12" r="2" />
+                          <circle cx="19" cy="12" r="2" />
+                        </svg>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <ActionSheet
+            isOpen={detailMenuOpen}
+            title={selectedPlaylist.name}
+            closeLabel={t.cancel}
+            onClose={() => setDetailMenuOpen(false)}
+            items={detailMenuItems}
+            dangerItems={detailDangerItems}
+          />
+
+          <ActionSheet
+            isOpen={Boolean(rowMenuEntry)}
+            title={rowMenuEntry ? rowMenuEntry.version.title || rowMenuEntry.muzmur.title : ""}
+            closeLabel={t.cancel}
+            onClose={() => setRowMenuEntry(null)}
+            items={
+              rowMenuEntry
+                ? [
+                    {
+                      id: "open",
+                      label: t.openLyrics,
+                      icon: (
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                          <polyline points="14 2 14 8 20 8" />
+                        </svg>
+                      ),
+                      onClick: () => {
+                        const target = rowMenuEntry;
+                        setRowMenuEntry(null);
+                        onSelectMuzmur(target.muzmur, target.version.id);
+                      },
+                    },
+                  ]
+                : []
+            }
+            dangerItems={
+              rowMenuEntry
+                ? [
+                    {
+                      id: "remove",
+                      label: t.removeFromPlaylist,
+                      danger: true,
+                      icon: (
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                      ),
+                      onClick: () => {
+                        const target = rowMenuEntry;
+                        setRowMenuEntry(null);
+                        onRemoveFromPlaylist(selectedPlaylist.id, target.storedId);
+                      },
+                    },
+                  ]
+                : []
+            }
+          />
+        </main>
+      </>
     );
   }
 
@@ -334,27 +445,14 @@ export function PlaylistsView({
     <main class="page-container">
       <div class="section-header">
         <h2 class="section-title">{t.playlistsTitle}</h2>
+        <button
+          type="button"
+          class="primary-btn compact"
+          onClick={() => setCreateSheetOpen(true)}
+        >
+          + {t.newPlaylist}
+        </button>
       </div>
-
-      <form class="form-field create-playlist-form" onSubmit={handleCreate}>
-        <label class="field-label" for="new-playlist-input">
-          {t.playlistNameLabel}
-        </label>
-        <div class="inline-form">
-          <input
-            id="new-playlist-input"
-            type="text"
-            class="text-input"
-            value={newName}
-            onInput={(e) => setNewName(e.currentTarget.value)}
-            placeholder={t.playlistNamePlaceholder}
-            enterkeyhint="done"
-          />
-          <button type="submit" class="primary-btn compact" disabled={!newName.trim()}>
-            {t.newPlaylist}
-          </button>
-        </div>
-      </form>
 
       {playlists.length === 0 ? (
         <div class="empty-state">
@@ -368,7 +466,7 @@ export function PlaylistsView({
               <button
                 type="button"
                 class="muzmur-row"
-                onClick={() => setSelectedId(pl.id)}
+                onClick={() => onSelectPlaylistId(pl.id)}
               >
                 <div class="muzmur-row-main">
                   <span class="muzmur-title">{pl.name}</span>
@@ -384,6 +482,31 @@ export function PlaylistsView({
           ))}
         </ul>
       )}
+
+      <ActionSheet
+        isOpen={createSheetOpen}
+        title={t.newPlaylist}
+        closeLabel={t.cancel}
+        onClose={() => setCreateSheetOpen(false)}
+      >
+        <form class="form-field create-playlist-sheet-form" onSubmit={handleCreate}>
+          <label class="field-label" for="new-playlist-input">
+            {t.playlistNameLabel}
+          </label>
+          <input
+            id="new-playlist-input"
+            type="text"
+            class="text-input"
+            value={newName}
+            onInput={(e) => setNewName(e.currentTarget.value)}
+            placeholder={t.playlistNamePlaceholder}
+            enterkeyhint="done"
+          />
+          <button type="submit" class="primary-btn" disabled={!newName.trim()}>
+            {t.create}
+          </button>
+        </form>
+      </ActionSheet>
     </main>
   );
 }

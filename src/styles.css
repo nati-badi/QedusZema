@@ -2844,3 +2844,437 @@ summary:focus-visible {
   color: var(--sky-text);
 }
 
+/* ==========================================================================
+   UI Cleanup: Consistent 48px touch targets, ActionSheet, Filter, Settings
+   ========================================================================== */
+
+.top-bar-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 10px 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.top-bar-back-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.top-bar-center-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+
+.top-bar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.top-bar-icon-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.top-bar-icon-btn.fav-active {
+  color: var(--danger, #dc2626);
+}
+
+/* Muzmur list: Search + Filter button + Active filter chips */
+.search-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-filter-bar .search-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.filter-trigger-btn.active {
+  border-color: var(--sky, #0ea5e9);
+  color: var(--sky-text, #0284c7);
+  background: var(--surface-subtle);
+}
+
+.filter-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sky, #0ea5e9);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.active-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.active-filter-chip .chip-close {
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+/* Row action buttons >= 48px */
+.row-heart-btn,
+.row-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.row-heart-btn:hover,
+.row-more-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.row-heart-btn.active {
+  color: var(--danger, #dc2626);
+}
+
+/* Lyrics compact header so lyrics get most of the screen */
+.lyrics-header.compact {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
+
+/* Mini player controls (Play/Pause + Next, >= 48px) */
+.mini-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mini-play-btn,
+.mini-next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.mini-next-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Full player quieter secondary row (Repeat + Speed) */
+.secondary-controls.quieter-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.secondary-pill.quiet {
+  min-height: 48px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.secondary-pill.quiet.active {
+  color: var(--sky-text, #0284c7);
+  border-color: var(--sky, #0ea5e9);
+  background: var(--surface-subtle);
+}
+
+/* ActionSheet & Icon+Label menu */
+.action-sheet {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.action-sheet-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.action-sheet-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.action-menu-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.action-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.96rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action-menu-row:hover {
+  background: var(--surface-subtle);
+}
+
+.action-menu-row.active {
+  color: var(--sky-text, #0284c7);
+}
+
+.action-menu-row.danger {
+  color: var(--danger, #dc2626);
+}
+
+.action-menu-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.action-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.action-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-menu-detail {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.action-menu-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
+}
+
+.sheet-text-size-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+/* Filter sheet */
+.filter-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 8px;
+}
+
+.filter-sheet-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.filter-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip-grid .filter-pill {
+  min-height: 48px;
+  padding: 0 16px;
+}
+
+.filter-sheet-footer {
+  display: flex;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.filter-sheet-footer > button {
+  flex: 1;
+  min-height: 48px;
+}
+
+/* Settings grouped index */
+.settings-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-nav-row:hover {
+  background: var(--surface-subtle);
+}
+
+.settings-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--sky-text, #0284c7);
+  flex-shrink: 0;
+}
+
+.settings-nav-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav-title {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.settings-nav-sub {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.section-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.create-playlist-sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.rename-form {
+  margin-bottom: 14px;
+}
+
+

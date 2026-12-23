@@ -3,6 +3,7 @@ import type { Strings } from "../i18n";
 import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
+import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
 interface FullPlayerProps {
   t: Strings;
@@ -20,15 +21,22 @@ export function FullPlayer({
   onOpenLyrics,
 }: FullPlayerProps) {
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setMenuOpen(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (menuOpen) setMenuOpen(false);
+        else onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, menuOpen, onClose]);
 
   if (!isOpen || !player.currentTrack) return null;
 
@@ -50,6 +58,41 @@ export function FullPlayer({
       : repeatMode === "all"
       ? t.repeatAll
       : t.repeatOff;
+
+  const moreItems: ActionSheetItem[] = [
+    {
+      id: "view-lyrics",
+      label: t.viewLyrics,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        onOpenLyrics(currentTrack.muzmurId, currentTrack.versionId);
+        onClose();
+      },
+    },
+    {
+      id: "auto-next",
+      label: t.autoNext,
+      detail: autoNext ? "ON" : "OFF",
+      active: autoNext,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="5 4 15 12 5 20 5 4" />
+          <line x1="19" y1="5" x2="19" y2="19" />
+        </svg>
+      ),
+      onClick: () => {
+        player.toggleAutoNext();
+      },
+    },
+  ];
 
   return (
     <div
@@ -89,13 +132,15 @@ export function FullPlayer({
 
           <button
             type="button"
-            class="sheet-text-btn"
-            onClick={() => {
-              onOpenLyrics(currentTrack.muzmurId, currentTrack.versionId);
-              onClose();
-            }}
+            class="sheet-icon-btn"
+            onClick={() => setMenuOpen(true)}
+            aria-label={t.moreActions}
           >
-            {t.viewLyrics}
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
           </button>
         </div>
 
@@ -191,12 +236,10 @@ export function FullPlayer({
           </HoldSkipButton>
         </div>
 
-        <p class="hold-hint">{t.holdToSeekHint}</p>
-
-        <div class="secondary-controls">
+        <div class="secondary-controls quieter-row">
           <button
             type="button"
-            class={`secondary-pill ${repeatMode !== "off" ? "active" : ""}`}
+            class={`secondary-pill quiet ${repeatMode !== "off" ? "active" : ""}`}
             onClick={player.cycleRepeat}
             aria-label={repeatLabel}
           >
@@ -221,16 +264,7 @@ export function FullPlayer({
 
           <button
             type="button"
-            class={`secondary-pill ${autoNext ? "active" : ""}`}
-            onClick={player.toggleAutoNext}
-            aria-pressed={autoNext}
-          >
-            <span>{t.autoNext}</span>
-          </button>
-
-          <button
-            type="button"
-            class={`secondary-pill ${speed !== 1 ? "active" : ""}`}
+            class={`secondary-pill quiet ${speed !== 1 ? "active" : ""}`}
             onClick={player.cycleSpeed}
             aria-label={`${t.speedLabel}: ${speed}x`}
           >
@@ -238,6 +272,15 @@ export function FullPlayer({
           </button>
         </div>
       </div>
+
+      <ActionSheet
+        isOpen={menuOpen}
+        title={t.moreActions}
+        subtitle={currentTrack.title}
+        closeLabel={t.cancel}
+        onClose={() => setMenuOpen(false)}
+        items={moreItems}
+      />
     </div>
   );
 }

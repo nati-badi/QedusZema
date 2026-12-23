@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
   Catalog,
+  CategoryFilter,
   Language,
   LengthFilter,
   Muzmur,
@@ -37,7 +38,7 @@ import { MuzmurList, type MuzmurListItem } from "./components/MuzmurList";
 import { LyricsView } from "./components/LyricsView";
 import { FavoritesView } from "./components/FavoritesView";
 import { PlaylistsView } from "./components/PlaylistsView";
-import { SettingsView } from "./components/SettingsView";
+import { SettingsView, type SettingsSectionId } from "./components/SettingsView";
 import { AddView } from "./components/AddView";
 import { MuzmurEditor } from "./components/MuzmurEditor";
 import { MoveVersionSheet } from "./components/MoveVersionSheet";
@@ -132,6 +133,12 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("muzmurs");
   const [searchQuery, setSearchQuery] = useState("");
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSectionId | null>(null);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
+    null
+  );
   const [selectedRoute, setSelectedRoute] = useState<SelectedRoute | null>(() =>
     parseMuzmurHash(window.location.hash)
   );
@@ -481,9 +488,24 @@ export function App() {
     for (const m of muzmurs) {
       if (!muzmurMatchesLength(m, lengthFilter)) continue;
 
+      const versions = getVersions(m);
+      if (categoryFilter === "with-audio") {
+        if (!versions.some((v) => Boolean(v.audio))) continue;
+      } else if (categoryFilter === "lyrics-only") {
+        if (versions.some((v) => Boolean(v.audio))) continue;
+      } else if (categoryFilter === "downloaded") {
+        if (!versions.some((v) => downloads.isDownloaded({ id: v.id, audio: v.audio }))) {
+          continue;
+        }
+      } else if (categoryFilter === "has-translation") {
+        if (!versions.some((v) => Boolean(v.translation && v.translation.length > 0))) {
+          continue;
+        }
+      }
+
       if (!normalizedQuery) {
         if (lengthFilter !== "all") {
-          const matchingVersion = getVersions(m).find(
+          const matchingVersion = versions.find(
             (v) => v.length === lengthFilter
           );
           items.push({
@@ -514,7 +536,7 @@ export function App() {
     }
 
     return items;
-  }, [muzmurs, versionSearchIndex, searchQuery, lengthFilter]);
+  }, [muzmurs, versionSearchIndex, searchQuery, lengthFilter, categoryFilter, downloads]);
 
   const resolvedSelection = useMemo(() => {
     if (!selectedRoute) return null;
@@ -564,6 +586,8 @@ export function App() {
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
     setEditingDraft(null);
+    setSettingsSection(null);
+    setSelectedPlaylistId(null);
     if (selectedRoute) {
       closeMuzmur();
     }
@@ -630,17 +654,21 @@ export function App() {
     closeMuzmur();
   };
 
+  const hasCustomTopBar =
+    Boolean(editingDraft && admin.isAdmin) ||
+    Boolean(resolvedSelection) ||
+    (activeTab === "settings" && settingsSection !== null) ||
+    (activeTab === "playlists" && selectedPlaylistId !== null);
+
   return (
     <div class={`app-shell ${player.currentTrack ? "has-mini-player" : ""}`}>
-      <TopBar
-        t={t}
-        language={language}
-        onLanguageChange={setLanguage}
-        theme={theme}
-        onThemeChange={setTheme}
-        showBack={Boolean(editingDraft || resolvedSelection)}
-        onBack={handleTopBack}
-      />
+      {!hasCustomTopBar && (
+        <TopBar
+          t={t}
+          showBack={false}
+          onBack={handleTopBack}
+        />
+      )}
 
       {!isOnline && (
         <div class="offline-banner" role="status">
@@ -699,6 +727,7 @@ export function App() {
           muzmur={resolvedSelection.muzmur}
           activeVersionId={resolvedSelection.versionId}
           onSelectVersion={handleSelectVersion}
+          onBack={closeMuzmur}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
           currentPlayingVersionId={player.currentTrack?.versionId ?? null}
@@ -709,6 +738,7 @@ export function App() {
           onOpenAddToPlaylist={(muzmur, version) =>
             setPlaylistSheetTarget({ muzmur, version })
           }
+          downloads={downloads}
           onEdit={
             admin.isAdmin
               ? () => openEditorForMuzmur(resolvedSelection.muzmur)
@@ -747,12 +777,19 @@ export function App() {
           onSelectMuzmur={(m) => openMuzmur(m)}
           onToggleFavorite={toggleMuzmurFavorite}
           onPlayAll={handlePlayAll}
+          onPlayVersion={handlePlayVersion}
+          onOpenAddToPlaylist={(muzmur, version) =>
+            setPlaylistSheetTarget({ muzmur, version })
+          }
+          downloads={downloads}
         />
       ) : activeTab === "playlists" ? (
         <PlaylistsView
           t={t}
           playlists={userData.playlists}
           muzmurs={muzmurs}
+          selectedPlaylistId={selectedPlaylistId}
+          onSelectPlaylistId={setSelectedPlaylistId}
           onCreatePlaylist={userData.createPlaylist}
           onRenamePlaylist={userData.renamePlaylist}
           onDeletePlaylist={userData.deletePlaylist}
@@ -764,6 +801,8 @@ export function App() {
       ) : activeTab === "settings" ? (
         <SettingsView
           t={t}
+          activeSection={settingsSection}
+          onSelectSection={setSettingsSection}
           profileName={userData.profileName}
           onSaveProfileName={userData.setProfileName}
           language={language}
@@ -774,6 +813,8 @@ export function App() {
           onFontSizeChange={setFontSize}
           reduceTransparency={reduceTransparency}
           onReduceTransparencyChange={setReduceTransparency}
+          downloads={downloads}
+          isOnline={isOnline}
           onReplayTour={userData.resetTour}
           admin={admin}
         />
@@ -786,10 +827,25 @@ export function App() {
           onSearchChange={setSearchQuery}
           lengthFilter={lengthFilter}
           onLengthFilterChange={setLengthFilter}
+          categoryFilter={categoryFilter}
+          onCategoryFilterChange={setCategoryFilter}
           onSelectMuzmur={openMuzmur}
           isFavorite={isMuzmurFavorite}
           onToggleFavorite={toggleMuzmurFavorite}
+          onPlayVersion={handlePlayVersion}
+          onOpenAddToPlaylist={(muzmur, version) =>
+            setPlaylistSheetTarget({ muzmur, version })
+          }
+          downloads={downloads}
           profileName={userData.profileName}
+          isAdmin={admin.isAdmin}
+          onEditMuzmur={admin.isAdmin ? openEditorForMuzmur : undefined}
+          onMoveMuzmur={
+            admin.isAdmin
+              ? (m) => setMoveSheetState({ open: true, sourceId: m.id })
+              : undefined
+          }
+          onDeleteMuzmur={admin.isAdmin ? handleDeleteMuzmur : undefined}
         />
       )}
 

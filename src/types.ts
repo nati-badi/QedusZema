@@ -46,6 +46,12 @@ export interface Catalog {
 }
 
 export type LengthFilter = "all" | "short" | "long";
+export type CategoryFilter =
+  | "all"
+  | "with-audio"
+  | "lyrics-only"
+  | "downloaded"
+  | "has-translation";
 export type ThemeMode = "auto" | "light" | "dark";
 export type Language = "en" | "am";
 export type RepeatMode = "off" | "all" | "one";

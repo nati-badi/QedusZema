@@ -1,12 +1,17 @@
+import { useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion } from "../types";
 import type { Strings } from "../i18n";
+import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
+import { TopBar } from "./TopBar";
+import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
 interface LyricsViewProps {
   t: Strings;
   muzmur: Muzmur;
   activeVersionId: string | null;
   onSelectVersion: (versionId: string) => void;
+  onBack?: () => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
   currentPlayingVersionId: string | null;
@@ -15,6 +20,7 @@ interface LyricsViewProps {
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onOpenAddToPlaylist: (muzmur: Muzmur, version: MuzmurVersion) => void;
+  downloads?: DownloadsState;
   onEdit?: () => void;
   onDelete?: () => Promise<void>;
   deleting?: boolean;
@@ -46,6 +52,7 @@ export function LyricsView({
   muzmur,
   activeVersionId,
   onSelectVersion,
+  onBack,
   fontSize,
   onFontSizeChange,
   currentPlayingVersionId,
@@ -54,11 +61,14 @@ export function LyricsView({
   isFavorite,
   onToggleFavorite,
   onOpenAddToPlaylist,
+  downloads,
   onEdit,
   onDelete,
   deleting,
   deleteError,
 }: LyricsViewProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   const versions = getVersions(muzmur);
   const activeVersion =
     (activeVersionId ? versions.find((v) => v.id === activeVersionId) : null) ??
@@ -67,239 +77,298 @@ export function LyricsView({
   const thisTrackPlaying =
     currentPlayingVersionId === activeVersion.id && isPlaying;
 
+  const dlItem = { id: activeVersion.id, audio: activeVersion.audio };
+  const isDl = downloads ? downloads.isDownloaded(dlItem) : false;
+  const activeDl = downloads ? downloads.activeDownloads[activeVersion.id] : undefined;
+
+  const menuItems: ActionSheetItem[] = [
+    {
+      id: "playlist",
+      label: t.addToPlaylist,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        onOpenAddToPlaylist(muzmur, activeVersion);
+      },
+    },
+  ];
+
+  if (downloads && activeVersion.audio) {
+    menuItems.push({
+      id: "download",
+      label: activeDl
+        ? t.downloading(Math.round(activeDl.progress * 100))
+        : isDl
+        ? t.removeDownload
+        : t.download,
+      detail: isDl ? t.downloaded : undefined,
+      active: isDl,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+      ),
+      onClick: () => {
+        if (activeDl) {
+          downloads.cancelDownload(activeVersion.id);
+        } else if (isDl) {
+          void downloads.deleteDownload(dlItem);
+        } else {
+          void downloads.downloadItem(dlItem);
+        }
+      },
+    });
+  }
+
+  if (onEdit) {
+    menuItems.push({
+      id: "edit",
+      label: t.editMuzmur,
+      disabled: deleting,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        onEdit();
+      },
+    });
+  }
+
+  const dangerItems: ActionSheetItem[] = [];
+  if (onDelete) {
+    dangerItems.push({
+      id: "delete",
+      label: deleting ? t.deletingMuzmur : t.deleteMuzmur,
+      disabled: deleting,
+      danger: true,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        if (window.confirm(t.confirmDeleteMuzmur(muzmur.title))) {
+          void onDelete();
+        }
+      },
+    });
+  }
+
   return (
-    <main class="page-container lyrics-page">
-      <div class="lyrics-header">
-        <div class="lyrics-header-main">
-          <h2 class="lyrics-title">{muzmur.title}</h2>
+    <>
+      {onBack && (
+        <TopBar
+          t={t}
+          showBack={true}
+          onBack={onBack}
+          rightActions={
+            <>
+              <button
+                type="button"
+                class={`top-bar-icon-btn ${isFavorite ? "fav-active" : ""}`}
+                onClick={onToggleFavorite}
+                aria-pressed={isFavorite}
+                aria-label={isFavorite ? t.favoriteRemove : t.favoriteAdd}
+              >
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill={isFavorite ? "currentColor" : "none"}
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="top-bar-icon-btn"
+                onClick={() => setMenuOpen(true)}
+                aria-label={t.moreActions}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <circle cx="19" cy="12" r="2" />
+                </svg>
+              </button>
+            </>
+          }
+        />
+      )}
 
-          {hasMultipleVersions && (
-            <div
-              class="version-tabs"
-              role="tablist"
-              aria-label={t.versionsLabel}
-            >
-              {versions.map((v) => {
-                const selected = v.id === activeVersion.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    class={`version-tab ${selected ? "active" : ""}`}
-                    onClick={() => onSelectVersion(v.id)}
-                  >
-                    {v.label}
-                  </button>
-                );
-              })}
+      <main class="page-container lyrics-page">
+        <div class="lyrics-header compact">
+          <div class="lyrics-header-main">
+            <h2 class="lyrics-title">{muzmur.title}</h2>
+
+            {hasMultipleVersions && (
+              <div
+                class="version-tabs"
+                role="tablist"
+                aria-label={t.versionsLabel}
+              >
+                {versions.map((v) => {
+                  const selected = v.id === activeVersion.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      class={`version-tab ${selected ? "active" : ""}`}
+                      onClick={() => onSelectVersion(v.id)}
+                    >
+                      {v.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div class="lyrics-meta">
+              {activeVersion.melody && (
+                <span class="melody-badge">
+                  {t.melodyLabel}: {activeVersion.melody}
+                </span>
+              )}
+              {activeVersion.audio && (
+                <button
+                  type="button"
+                  class={`lyrics-play-btn ${thisTrackPlaying ? "playing" : ""}`}
+                  onClick={() => onPlayVersion(muzmur, activeVersion)}
+                  aria-label={thisTrackPlaying ? t.pause : t.play}
+                >
+                  {thisTrackPlaying ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="6" y="4" width="4" height="16" rx="1" />
+                      <rect x="14" y="4" width="4" height="16" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M8 5.14v14l11-7-11-7z" />
+                    </svg>
+                  )}
+                  <span>{thisTrackPlaying ? t.pause : t.play}</span>
+                </button>
+              )}
             </div>
-          )}
 
-          <div class="lyrics-meta">
-            <span class={`length-badge ${activeVersion.length}`}>
-              {activeVersion.length === "short" ? t.shortLabel : t.longLabel}
-            </span>
-            {activeVersion.melody && (
-              <span class="melody-badge">
-                {t.melodyLabel}: {activeVersion.melody}
-              </span>
-            )}
-            {activeVersion.audio ? (
-              <button
-                type="button"
-                class={`lyrics-play-btn ${thisTrackPlaying ? "playing" : ""}`}
-                onClick={() => onPlayVersion(muzmur, activeVersion)}
-                aria-label={thisTrackPlaying ? t.pause : t.play}
-              >
-                {thisTrackPlaying ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <rect x="6" y="4" width="4" height="16" rx="1" />
-                    <rect x="14" y="4" width="4" height="16" rx="1" />
-                  </svg>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M8 5.14v14l11-7-11-7z" />
-                  </svg>
-                )}
-                <span>{thisTrackPlaying ? t.pause : t.play}</span>
-              </button>
-            ) : (
-              <span class="meta-note">{t.lyricsOnly}</span>
+            {deleteError && (
+              <p class="field-error" role="alert">
+                {deleteError}
+              </p>
             )}
           </div>
-
-          <div class="lyrics-user-actions">
-            <button
-              type="button"
-              class={`lyrics-dl-btn ${isFavorite ? "fav-active" : ""}`}
-              onClick={onToggleFavorite}
-              aria-pressed={isFavorite}
-              aria-label={isFavorite ? t.favoriteRemove : t.favoriteAdd}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill={isFavorite ? "currentColor" : "none"}
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-              </svg>
-              <span>{t.tabFavorites}</span>
-            </button>
-            <button
-              type="button"
-              class="lyrics-dl-btn"
-              onClick={() => onOpenAddToPlaylist(muzmur, activeVersion)}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              <span>{t.addToPlaylist}</span>
-            </button>
-            {onEdit && (
-              <button
-                type="button"
-                class="lyrics-dl-btn"
-                onClick={onEdit}
-                disabled={deleting}
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
-                <span>{t.editMuzmur}</span>
-              </button>
-            )}
-            {onDelete && (
-              <button
-                type="button"
-                class="lyrics-dl-btn danger"
-                disabled={deleting}
-                onClick={() => {
-                  if (window.confirm(t.confirmDeleteMuzmur(muzmur.title))) {
-                    void onDelete();
-                  }
-                }}
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <polyline points="3 6 5 6 21 6" />
-                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                  <path d="M10 11v6" />
-                  <path d="M14 11v6" />
-                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                </svg>
-                <span>{deleting ? t.deletingMuzmur : t.deleteMuzmur}</span>
-              </button>
-            )}
-          </div>
-          {deleteError && (
-            <p class="field-error" role="alert">
-              {deleteError}
-            </p>
-          )}
         </div>
 
-        <div class="text-size-controls" aria-label={t.textSize}>
-          <button
-            type="button"
-            class="size-btn"
-            disabled={fontSize <= MIN_FONT}
-            onClick={() => onFontSizeChange(Math.max(MIN_FONT, fontSize - 2))}
-            aria-label={t.decreaseTextSize}
+        <div role={hasMultipleVersions ? "tabpanel" : undefined}>
+          <article
+            class="lyrics-body"
+            style={{ fontSize: `${fontSize}px` }}
           >
-            A−
-          </button>
-          <button
-            type="button"
-            class="size-btn"
-            disabled={fontSize >= MAX_FONT}
-            onClick={() => onFontSizeChange(Math.min(MAX_FONT, fontSize + 2))}
-            aria-label={t.increaseTextSize}
-          >
-            A+
-          </button>
-        </div>
-      </div>
+            {hasMultipleVersions &&
+              activeVersion.title &&
+              activeVersion.title !== muzmur.title && (
+                <p class="lyrics-version-title">{activeVersion.title}</p>
+              )}
 
-      <div role={hasMultipleVersions ? "tabpanel" : undefined}>
-        <article
-          class="lyrics-body"
-          style={{ fontSize: `${fontSize}px` }}
+            {activeVersion.refrain.length > 0 && (
+              <section class="stanza refrain">
+                {activeVersion.refrain.map((line, i) => (
+                  <p key={i} class="lyric-line">
+                    {renderLineWithRepeats(line)}
+                  </p>
+                ))}
+              </section>
+            )}
+
+            {activeVersion.verses.map((verse, vIdx) => (
+              <section key={vIdx} class="stanza verse">
+                <p class="verse-marker">አዝ፡-</p>
+                {verse.map((line, lIdx) => (
+                  <p key={lIdx} class="lyric-line">
+                    {renderLineWithRepeats(line)}
+                  </p>
+                ))}
+              </section>
+            ))}
+
+            {activeVersion.translation && activeVersion.translation.length > 0 && (
+              <section class="translation-box">
+                <h3 class="translation-heading">{t.translationHeading}</h3>
+                {activeVersion.translation.map((line, i) => (
+                  <p key={i} class="translation-line">
+                    {line}
+                  </p>
+                ))}
+              </section>
+            )}
+          </article>
+        </div>
+
+        <ActionSheet
+          isOpen={menuOpen}
+          title={muzmur.title}
+          closeLabel={t.done}
+          onClose={() => setMenuOpen(false)}
+          items={menuItems}
+          dangerItems={dangerItems}
         >
-          {hasMultipleVersions &&
-            activeVersion.title &&
-            activeVersion.title !== muzmur.title && (
-              <p class="lyrics-version-title">{activeVersion.title}</p>
-            )}
-
-          {activeVersion.refrain.length > 0 && (
-            <section class="stanza refrain">
-              {activeVersion.refrain.map((line, i) => (
-                <p key={i} class="lyric-line">
-                  {renderLineWithRepeats(line)}
-                </p>
-              ))}
-            </section>
-          )}
-
-          {activeVersion.verses.map((verse, vIdx) => (
-            <section key={vIdx} class="stanza verse">
-              <p class="verse-marker">አዝ፡-</p>
-              {verse.map((line, lIdx) => (
-                <p key={lIdx} class="lyric-line">
-                  {renderLineWithRepeats(line)}
-                </p>
-              ))}
-            </section>
-          ))}
-
-          {activeVersion.translation && activeVersion.translation.length > 0 && (
-            <section class="translation-box">
-              <h3 class="translation-heading">{t.translationHeading}</h3>
-              {activeVersion.translation.map((line, i) => (
-                <p key={i} class="translation-line">
-                  {line}
-                </p>
-              ))}
-            </section>
-          )}
-        </article>
-      </div>
-    </main>
+          <div class="sheet-text-size-row" aria-label={t.textSize}>
+            <span class="action-menu-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 7 4 4 20 4 20 7" />
+                <line x1="9" y1="20" x2="15" y2="20" />
+                <line x1="12" y1="4" x2="12" y2="20" />
+              </svg>
+            </span>
+            <span class="action-menu-label">
+              {t.textSize} ({fontSize}px)
+            </span>
+            <div class="text-size-controls">
+              <button
+                type="button"
+                class="size-btn"
+                disabled={fontSize <= MIN_FONT}
+                onClick={() => onFontSizeChange(Math.max(MIN_FONT, fontSize - 2))}
+                aria-label={t.decreaseTextSize}
+              >
+                A−
+              </button>
+              <button
+                type="button"
+                class="size-btn"
+                disabled={fontSize >= MAX_FONT}
+                onClick={() => onFontSizeChange(Math.min(MAX_FONT, fontSize + 2))}
+                aria-label={t.increaseTextSize}
+              >
+                A+
+              </button>
+            </div>
+          </div>
+        </ActionSheet>
+      </main>
+    </>
   );
 }

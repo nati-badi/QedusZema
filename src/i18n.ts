@@ -295,6 +295,25 @@ export interface Strings {
   pasteClipboardBlocked: string;
   pasteTextareaPlaceholder: string;
   pasteApplyAutoFormat: string;
+  // UI Cleanup: Filter sheet, menus, Settings sub-pages
+  filterButton: string;
+  filterTitle: string;
+  filterLengthHeading: string;
+  filterCategoryHeading: string;
+  categoryAll: string;
+  categoryWithAudio: string;
+  categoryLyricsOnly: string;
+  categoryDownloaded: string;
+  categoryHasTranslation: string;
+  moreActions: string;
+  openLyrics: string;
+  editorToolsTitle: string;
+  versionDetailsToggle: string;
+  settingsProfileSub: string;
+  settingsAppearanceSub: string;
+  settingsDownloadsSub: string;
+  settingsHelpSub: string;
+  settingsAdminSub: string;
 }
 
 const en: Strings = {
@@ -590,6 +609,24 @@ const en: Strings = {
   pasteClipboardBlocked: "Tap inside the box below and choose Paste.",
   pasteTextareaPlaceholder: "Long-press here and tap Paste…",
   pasteApplyAutoFormat: "Put in Refrain & auto-format",
+  filterButton: "Filter",
+  filterTitle: "Filter muzmurs",
+  filterLengthHeading: "Length",
+  filterCategoryHeading: "Categories",
+  categoryAll: "All",
+  categoryWithAudio: "With audio",
+  categoryLyricsOnly: "Lyrics only",
+  categoryDownloaded: "Downloaded",
+  categoryHasTranslation: "Has translation",
+  moreActions: "More options",
+  openLyrics: "Open lyrics",
+  editorToolsTitle: "Editor tools",
+  versionDetailsToggle: "Melody, length & version details",
+  settingsProfileSub: "Your name & greeting",
+  settingsAppearanceSub: "Language, theme, text size",
+  settingsDownloadsSub: "Offline audio & storage",
+  settingsHelpSub: "Guides, tour & about",
+  settingsAdminSub: "GitHub publishing & key",
 };
 
 const am: Strings = {
@@ -885,6 +922,24 @@ const am: Strings = {
   pasteClipboardBlocked: "ከታች ባለው ሳጥን ውስጥ ነክተው «Paste / ለጥፍ» ይምረጡ።",
   pasteTextareaPlaceholder: "እዚህ ተጭነው ይያዙና «ለጥፍ» ይንኩ…",
   pasteApplyAutoFormat: "ወደ አዝማች አስገባና ቅርጸት አስተካክል",
+  filterButton: "ማጣሪያ",
+  filterTitle: "መዝሙሮችን አጣራ",
+  filterLengthHeading: "ርዝመት",
+  filterCategoryHeading: "ምድቦች",
+  categoryAll: "ሁሉም",
+  categoryWithAudio: "ድምፅ ያለው",
+  categoryLyricsOnly: "ግጥም ብቻ",
+  categoryDownloaded: "የወረደ",
+  categoryHasTranslation: "ትርጉም ያለው",
+  moreActions: "ተጨማሪ አማራጮች",
+  openLyrics: "ግጥም ክፈት",
+  editorToolsTitle: "የአርታዒ መሣሪያዎች",
+  versionDetailsToggle: "ዜማ፣ ርዝመት እና የቅጂ ዝርዝር",
+  settingsProfileSub: "ስምዎ እና ሰላምታ",
+  settingsAppearanceSub: "ቋንቋ፣ ገጽታ፣ የጽሑፍ መጠን",
+  settingsDownloadsSub: "ከመስመር ውጭ ድምፅ እና ማከማቻ",
+  settingsHelpSub: "መመሪያ፣ ጉብኝት እና ስለ መተግበሪያው",
+  settingsAdminSub: "ወደ GitHub ማተም እና ቁልፍ",
 };
 
 export const translations: Record<Language, Strings> = { en, am };

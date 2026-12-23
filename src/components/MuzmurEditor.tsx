@@ -19,6 +19,8 @@ import { formatBytes, resolveAudioAbsoluteUrl } from "../utils/db";
 import { defaultVersionLabel } from "../utils/muzmur";
 import { LyricsView } from "./LyricsView";
 import { ScanPhotoPanel, type ApplyTarget } from "./ScanPhotoPanel";
+import { TopBar } from "./TopBar";
+import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
 interface MuzmurEditorProps {
   t: Strings;
@@ -78,6 +80,7 @@ export function MuzmurEditor({
   // Group 6: Optional Scan photo (OCR) & Paste from another app panels (draft-only)
   const [showScanPanel, setShowScanPanel] = useState(false);
   const [showPastePanel, setShowPastePanel] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -659,49 +662,228 @@ export function MuzmurEditor({
   }
 
   // ===== EDITOR MODE =====
-  return (
-    <main class="page-container editor-page">
-      <div class="editor-header">
-        <div>
-          <h2 class="section-title">
-            {draft.kind === "edit" ? t.editorEditTitle : t.editorNewTitle}
-          </h2>
-          <p class="editor-save-status" role="status" aria-live="polite">
-            {saveStatus === "saving"
-              ? t.draftSaving
-              : saveStatus === "saved" || isDraftMeaningful(draft)
-                ? t.draftSavedOnPhone
-                : t.addLocalOnlyNote}
-          </p>
-        </div>
+  const editorToolItems: ActionSheetItem[] = [
+    {
+      id: "preview",
+      label: t.previewAsStudent,
+      disabled: publishing,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        setPreviewMode(true);
+      },
+    },
+    {
+      id: "scan",
+      label: t.scanPhoto,
+      disabled: publishing,
+      active: showScanPanel,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        setShowScanPanel((open) => !open);
+        setShowPastePanel(false);
+      },
+    },
+    {
+      id: "paste",
+      label: t.pasteFromApp,
+      disabled: publishing,
+      active: showPastePanel,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        void handleOpenPastePanel();
+      },
+    },
+    {
+      id: "autoformat",
+      label: t.lightAutoFormat,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        handleLightAutoFormat();
+      },
+    },
+    {
+      id: "add-verse",
+      label: `+ ${t.manualVerse}`,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        handleManualAddVerse();
+      },
+    },
+    {
+      id: "translation",
+      label: t.manualTranslation,
+      active: activeVersion.translationText !== null,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 8l6 6" />
+          <path d="M4 14l6-6 2-3" />
+          <path d="M2 5h12" />
+          <path d="M7 2h1" />
+          <path d="M22 22l-5-10-5 10" />
+          <path d="M14 18h6" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        handleManualTranslation();
+      },
+    },
+    {
+      id: "add-version",
+      label: `+ ${t.manualAddVersion}`,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        handleManualAddVersion();
+      },
+    },
+    {
+      id: "refrain",
+      label: t.manualRefrain,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="14" y2="12" />
+          <line x1="4" y1="18" x2="18" y2="18" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        handleManualRefrain();
+      },
+    },
+  ];
 
-        <div class="editor-header-actions">
-          <button
-            type="button"
-            class="secondary-btn compact"
-            disabled={publishing}
-            onClick={() => setPreviewMode(true)}
-          >
-            {t.previewAsStudent}
-          </button>
-          <button
-            type="button"
-            class="secondary-btn compact"
-            disabled={publishing}
-            onClick={() => void handleClose()}
-          >
-            {t.done}
-          </button>
-          <button
-            type="button"
-            class="primary-btn compact"
-            disabled={publishing}
-            onClick={() => void handlePublish()}
-          >
-            {publishing ? t.publishing : t.publishToGitHub}
-          </button>
-        </div>
-      </div>
+  if (draft.sourceMuzmurId && onOpenMoveSheet) {
+    editorToolItems.push(
+      {
+        id: "pull-version",
+        label: t.pullExistingAsVersion,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 3h5v5" />
+            <path d="M4 20L21 3" />
+          </svg>
+        ),
+        onClick: () => {
+          setToolsMenuOpen(false);
+          onOpenMoveSheet({ targetId: draft.sourceMuzmurId });
+        },
+      },
+      {
+        id: "move-into",
+        label: t.moveThisIntoAnother,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16v5h-5" />
+            <path d="M15 15l6 6" />
+          </svg>
+        ),
+        onClick: () => {
+          setToolsMenuOpen(false);
+          onOpenMoveSheet({ sourceId: draft.sourceMuzmurId });
+        },
+      }
+    );
+  }
+
+  const editorDangerItems: ActionSheetItem[] =
+    draft.versions.length > 1
+      ? [
+          {
+            id: "remove-version",
+            label: t.removeVersion,
+            danger: true,
+            icon: (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              </svg>
+            ),
+            onClick: () => {
+              setToolsMenuOpen(false);
+              handleRemoveVersion(activeVersion.id);
+            },
+          },
+        ]
+      : [];
+
+  return (
+    <>
+      <TopBar
+        t={t}
+        showBack={true}
+        title={draft.kind === "edit" ? t.editorEditTitle : t.editorNewTitle}
+        onBack={() => void handleClose()}
+        rightActions={
+          <>
+            <button
+              type="button"
+              class="primary-btn compact"
+              disabled={publishing}
+              onClick={() => void handlePublish()}
+            >
+              {publishing ? t.publishing : t.publishToGitHub}
+            </button>
+            <button
+              type="button"
+              class="top-bar-icon-btn"
+              disabled={publishing}
+              onClick={() => setToolsMenuOpen(true)}
+              aria-label={t.editorToolsTitle}
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            </button>
+          </>
+        }
+      />
+
+      <main class="page-container editor-page">
+        <p class="editor-save-status" role="status" aria-live="polite">
+          {saveStatus === "saving"
+            ? t.draftSaving
+            : saveStatus === "saved" || isDraftMeaningful(draft)
+              ? t.draftSavedOnPhone
+              : t.addLocalOnlyNote}
+        </p>
 
       {/* 850 MB audio repository warning */}
       {audioRepoWarning && audioRepoSizeMB !== null && (
@@ -795,78 +977,6 @@ export function MuzmurEditor({
           </div>
         </section>
       )}
-
-      {/* Manual buttons + Scan photo + Paste text + Light auto format */}
-      <section class="editor-toolbar" aria-label="Editor tools">
-        <div class="editor-manual-buttons">
-          <button
-            type="button"
-            class={`editor-tool-btn scan-trigger-btn ${showScanPanel ? "active" : ""}`}
-            disabled={publishing}
-            onClick={() => {
-              setShowScanPanel((open) => !open);
-              setShowPastePanel(false);
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-              <circle cx="12" cy="13" r="4" />
-            </svg>
-            <span>{t.scanPhoto}</span>
-          </button>
-          <button
-            type="button"
-            class={`editor-tool-btn scan-trigger-btn ${showPastePanel ? "active" : ""}`}
-            disabled={publishing}
-            onClick={() => void handleOpenPastePanel()}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-            </svg>
-            <span>{t.pasteFromApp}</span>
-          </button>
-          <button
-            type="button"
-            class="editor-tool-btn"
-            onClick={handleManualRefrain}
-          >
-            {t.manualRefrain}
-          </button>
-          <button
-            type="button"
-            class="editor-tool-btn"
-            onClick={handleManualAddVerse}
-          >
-            + {t.manualVerse}
-          </button>
-          <button
-            type="button"
-            class={`editor-tool-btn ${activeVersion.translationText !== null ? "active" : ""}`}
-            onClick={handleManualTranslation}
-          >
-            {t.manualTranslation}
-          </button>
-          <button
-            type="button"
-            class="editor-tool-btn"
-            onClick={handleManualAddVersion}
-          >
-            + {t.manualAddVersion}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="editor-format-btn"
-          onClick={handleLightAutoFormat}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z" />
-          </svg>
-          <span>{t.lightAutoFormat}</span>
-        </button>
-      </section>
 
       {/* Optional Scan Photo (Tesseract.js OCR, admin-only, draft-only) */}
       {showScanPanel && (
@@ -1346,29 +1456,16 @@ export function MuzmurEditor({
         )}
       </section>
 
-      {/* Move existing muzmur into another as version (shortcut when editing an existing muzmur) */}
-      {draft.sourceMuzmurId && onOpenMoveSheet && (
-        <section class="editor-card editor-move-shortcuts">
-          <button
-            type="button"
-            class="secondary-btn"
-            onClick={() =>
-              onOpenMoveSheet({ targetId: draft.sourceMuzmurId })
-            }
-          >
-            {t.pullExistingAsVersion}
-          </button>
-          <button
-            type="button"
-            class="secondary-btn"
-            onClick={() =>
-              onOpenMoveSheet({ sourceId: draft.sourceMuzmurId })
-            }
-          >
-            {t.moveThisIntoAnother}
-          </button>
-        </section>
-      )}
+      {/* Move shortcuts moved into ⋯ menu */}
+      <ActionSheet
+        isOpen={toolsMenuOpen}
+        title={t.editorToolsTitle}
+        closeLabel={t.done}
+        onClose={() => setToolsMenuOpen(false)}
+        items={editorToolItems}
+        dangerItems={editorDangerItems}
+      />
     </main>
+    </>
   );
 }

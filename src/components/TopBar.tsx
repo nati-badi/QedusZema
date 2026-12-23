@@ -1,40 +1,22 @@
-import type { Language, ThemeMode } from "../types";
+import type { ComponentChildren } from "preact";
 import type { Strings } from "../i18n";
 import { Logo } from "./Logo";
 
 interface TopBarProps {
   t: Strings;
-  language: Language;
-  onLanguageChange: (lang: Language) => void;
-  theme: ThemeMode;
-  onThemeChange: (theme: ThemeMode) => void;
   showBack: boolean;
   onBack: () => void;
+  title?: string;
+  rightActions?: ComponentChildren;
 }
-
-const THEME_ORDER: ThemeMode[] = ["auto", "light", "dark"];
 
 export function TopBar({
   t,
-  language,
-  onLanguageChange,
-  theme,
-  onThemeChange,
   showBack,
   onBack,
+  title,
+  rightActions,
 }: TopBarProps) {
-  const nextTheme = () => {
-    const idx = THEME_ORDER.indexOf(theme);
-    onThemeChange(THEME_ORDER[(idx + 1) % THEME_ORDER.length]);
-  };
-
-  const themeLabel =
-    theme === "auto"
-      ? t.themeAuto
-      : theme === "light"
-        ? t.themeLight
-        : t.themeDark;
-
   return (
     <header class="top-bar">
       <div class="top-bar-inner">
@@ -42,13 +24,13 @@ export function TopBar({
           {showBack ? (
             <button
               type="button"
-              class="icon-text-btn"
+              class="top-bar-back-btn"
               onClick={onBack}
               aria-label={t.back}
             >
               <svg
-                width="20"
-                height="20"
+                width="22"
+                height="22"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -64,35 +46,16 @@ export function TopBar({
           ) : (
             <div class="brand">
               <Logo size={30} />
-              <h1 class="brand-title">{t.appName}</h1>
+              <h1 class="brand-title">{title ?? t.appName}</h1>
             </div>
           )}
         </div>
 
-        <div class="top-bar-actions">
-          <button
-            type="button"
-            class="pill-toggle"
-            onClick={nextTheme}
-            aria-label={`${t.themeLabel}: ${themeLabel}`}
-            title={`${t.themeLabel}: ${themeLabel}`}
-          >
-            <span class="pill-toggle-icon" aria-hidden="true">
-              {theme === "light" ? "☀" : theme === "dark" ? "☾" : "◐"}
-            </span>
-            <span>{themeLabel}</span>
-          </button>
+        {showBack && title && (
+          <span class="top-bar-center-title">{title}</span>
+        )}
 
-          <button
-            type="button"
-            class="pill-toggle"
-            onClick={() => onLanguageChange(language === "en" ? "am" : "en")}
-            aria-label={`${t.languageLabel}: ${language === "en" ? "English" : "አማርኛ"}`}
-            title={t.languageLabel}
-          >
-            {language === "en" ? "አማ" : "EN"}
-          </button>
-        </div>
+        <div class="top-bar-actions">{rightActions}</div>
       </div>
     </header>
   );
