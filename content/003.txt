@@ -1,4 +1,6 @@
 title: ሖረ ኢየሱስ
+group: g066
+version: ቁ 1
 length: short
 
 ሖረ ኢየሱስ ሖረ ኢየሱስ /2/
