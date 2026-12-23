@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:catalog": "node scripts/publish.mjs --catalog-only --source content --out public",
+    "predev": "npm run build:catalog",
     "dev": "vite --host",
+    "prebuild": "npm run build:catalog",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "publish:content": "node scripts/publish.mjs"
