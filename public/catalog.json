@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T08:43:43.813Z",
+  "generatedAt": "2026-12-23T08:49:40.977Z",
   "count": 126,
   "muzmurs": [
     {
@@ -39,17 +39,18 @@
     },
     {
       "id": "003",
-      "title": "✝ ሖረ ኢየሱስ✝",
+      "title": "ሖረ ኢየሱስ",
       "length": "short",
-      "lineCount": 4,
+      "lineCount": 2,
       "refrain": [
         "ሖረ ኢየሱስ ሖረ ኢየሱስ /2/",
-        "እም ገሊላ ኀበ ዮሐንስ /2/ /4/",
+        "እም ገሊላ ኀበ ዮሐንስ /2/ /4/"
+      ],
+      "verses": [],
+      "translation": [
         "ሔደ ኢየሱስ ሔደ ኢየሱስ /2/",
         "ከገሊላ ወደ ዮሐንስ /2/ /4/"
       ],
-      "verses": [],
-      "translation": null,
       "audio": {
         "url": "audio/003.m4a",
         "size": 182613,
