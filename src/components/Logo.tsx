@@ -11,90 +11,92 @@ export function Logo({ size = 30 }: { size?: number }) {
     >
       <defs>
         <linearGradient
-          id="qz-logo-bg"
-          x1="4"
-          y1="3"
-          x2="36"
-          y2="37"
+          id="qz-eth-bg"
+          x1="3"
+          y1="2"
+          x2="37"
+          y2="38"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stop-color="#5EC8F8" />
-          <stop offset="55%" stop-color="#2E9CE6" />
-          <stop offset="100%" stop-color="#1966B8" />
+          <stop offset="0%" stop-color="#1E3A5F" />
+          <stop offset="55%" stop-color="#12243D" />
+          <stop offset="100%" stop-color="#0B1628" />
         </linearGradient>
         <linearGradient
-          id="qz-logo-gold"
-          x1="10"
-          y1="8"
+          id="qz-eth-gold"
+          x1="8"
+          y1="6"
           x2="32"
-          y2="32"
+          y2="34"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stop-color="#FFF4CC" />
-          <stop offset="100%" stop-color="#F6C453" />
+          <stop offset="0%" stop-color="#FFF0B8" />
+          <stop offset="50%" stop-color="#F2BD4B" />
+          <stop offset="100%" stop-color="#C98A22" />
         </linearGradient>
       </defs>
 
-      {/* Soft squircle badge with subtle handcrafted inner border */}
+      {/* Deep manuscript-indigo squircle badge */}
       <rect
         x="1.5"
         y="1.5"
         width="37"
         height="37"
         rx="11"
-        fill="url(#qz-logo-bg)"
+        fill="url(#qz-eth-bg)"
+        stroke="url(#qz-eth-gold)"
+        stroke-width="1.35"
       />
-      <rect
-        x="3.25"
-        y="3.25"
-        width="33.5"
-        height="33.5"
-        rx="9.5"
-        stroke="rgba(255, 255, 255, 0.28)"
+
+      {/* Subtle Ethiopian hareg (ሐረግ) corner diamond dots */}
+      <circle cx="6.8" cy="6.8" r="1" fill="#F2BD4B" opacity="0.65" />
+      <circle cx="33.2" cy="6.8" r="1" fill="#F2BD4B" opacity="0.65" />
+      <circle cx="6.8" cy="33.2" r="1" fill="#F2BD4B" opacity="0.65" />
+      <circle cx="33.2" cy="33.2" r="1" fill="#F2BD4B" opacity="0.65" />
+
+      {/* Hand-drawn Begena / Krar (በገና / ክራር) yoke & arms */}
+      <path
+        d="M11.5 11.2C14.8 10.2 25.2 10.2 28.5 11.2"
+        stroke="url(#qz-eth-gold)"
+        stroke-width="2.3"
+        stroke-linecap="round"
+      />
+      <path
+        d="M13.2 11.2L15.4 22.8M26.8 11.2L24.6 22.8"
+        stroke="url(#qz-eth-gold)"
+        stroke-width="2.1"
+        stroke-linecap="round"
+      />
+
+      {/* Delicate golden harp strings */}
+      <path
+        d="M17.6 11.1V22.4M20 10.9V22.4M22.4 11.1V22.4"
+        stroke="#FFF0B8"
         stroke-width="1"
+        stroke-linecap="round"
+        opacity="0.82"
       />
 
-      {/* Calligraphic hand-drawn Q ring (open organic brush stroke) */}
+      {/* Warm crimson-gold resonator bowl (ገበታ) */}
       <path
-        d="M23.8 11.4C21.8 9.6 18.7 9.1 15.8 10.1C11.4 11.6 9.1 16.5 10.5 21.1C11.9 25.7 16.8 28.2 21.4 26.8C24.2 25.9 26.2 23.7 27.0 21.0"
-        stroke="#081426"
-        stroke-width="3.1"
-        stroke-linecap="round"
-      />
-      {/* Subtle warm highlight along the top-left ink stroke */}
-      <path
-        d="M12.2 14.5C13.4 11.9 16.3 10.4 19.3 10.6"
-        stroke="rgba(255, 255, 255, 0.45)"
-        stroke-width="1.15"
-        stroke-linecap="round"
-      />
-
-      {/* Flowing musical note tail emerging from the Q */}
-      <path
-        d="M21.2 22.8C23.4 24.6 25.6 27.2 27.2 29.0C27.6 29.4 28.2 29.1 28.2 28.5V16.8C28.2 16.1 28.6 15.5 29.2 15.2C30.6 14.5 32.0 13.8 32.8 12.6"
-        stroke="#081426"
-        stroke-width="2.9"
-        stroke-linecap="round"
+        d="M13.6 22.6C13.6 21.8 14.3 21.4 15.2 21.4H24.8C25.7 21.4 26.4 21.8 26.4 22.6C26.4 27.2 23.6 30.6 20 30.6C16.4 30.6 13.6 27.2 13.6 22.6Z"
+        fill="#B93B3B"
+        stroke="url(#qz-eth-gold)"
+        stroke-width="1.65"
         stroke-linejoin="round"
       />
-      {/* Small hand-drawn notehead */}
-      <ellipse
-        cx="26.1"
-        cy="28.6"
-        rx="2.6"
-        ry="1.9"
-        transform="rotate(-24 26.1 28.6)"
-        fill="#081426"
-      />
 
-      {/* Tiny sacred gold cross-sparkle inside the Q */}
+      {/* Tiny sacred Ethiopian cross (መስቀል) inside the resonator */}
       <path
-        d="M18.4 14.6V21.0M15.6 17.6H21.2"
-        stroke="url(#qz-logo-gold)"
-        stroke-width="1.9"
+        d="M20 23.4V28.4M17.6 25.8H22.4"
+        stroke="#FFF3C4"
+        stroke-width="1.55"
         stroke-linecap="round"
       />
-      <circle cx="18.4" cy="17.6" r="1.05" fill="#FFF7D6" />
+      <circle cx="20" cy="25.8" r="0.85" fill="#FFF8DC" />
+
+      {/* Small crimson-gold finial bead above the yoke */}
+      <circle cx="20" cy="7.4" r="1.35" fill="#E05A47" stroke="#FFF0B8" stroke-width="0.7" />
     </svg>
   );
 }
