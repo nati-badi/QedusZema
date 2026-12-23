@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import type { Muzmur, Playlist } from "../types";
+import type { Muzmur, MuzmurVersion, PlayerTrack, Playlist } from "../types";
 import type { Strings } from "../i18n";
+import { findVersionById, getVersions, toPlayerTrack } from "../utils/muzmur";
 
 interface PlaylistsViewProps {
   t: Strings;
@@ -11,8 +12,14 @@ interface PlaylistsViewProps {
   onDeletePlaylist: (id: string) => void;
   onRemoveFromPlaylist: (playlistId: string, muzmurId: string) => void;
   onReorderInPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
-  onSelectMuzmur: (m: Muzmur) => void;
-  onPlayAll: (tracks: Muzmur[]) => void;
+  onSelectMuzmur: (m: Muzmur, versionId?: string) => void;
+  onPlayAll: (tracks: PlayerTrack[]) => void;
+}
+
+interface ResolvedPlaylistEntry {
+  storedId: string;
+  muzmur: Muzmur;
+  version: MuzmurVersion;
 }
 
 export function PlaylistsView({
@@ -39,11 +46,6 @@ export function PlaylistsView({
   const listRef = useRef<HTMLUListElement | null>(null);
   const dragIndexRef = useRef<number | null>(null);
   const overIndexRef = useRef<number | null>(null);
-
-  const muzmurById = useMemo(
-    () => new Map(muzmurs.map((m) => [m.id, m])),
-    [muzmurs]
-  );
 
   const selectedPlaylist = useMemo(
     () => (selectedId ? playlists.find((p) => p.id === selectedId) ?? null : null),
@@ -117,11 +119,17 @@ export function PlaylistsView({
   };
 
   if (selectedPlaylist) {
-    const items = selectedPlaylist.muzmurIds
-      .map((id) => muzmurById.get(id))
-      .filter((m): m is Muzmur => Boolean(m));
+    const items: ResolvedPlaylistEntry[] = [];
+    for (const storedId of selectedPlaylist.muzmurIds) {
+      const found = findVersionById(muzmurs, storedId);
+      if (found) {
+        items.push({ storedId, muzmur: found.muzmur, version: found.version });
+      }
+    }
 
-    const playable = items.filter((m) => Boolean(m.audio));
+    const playableTracks = items
+      .map((entry) => toPlayerTrack(entry.muzmur, entry.version))
+      .filter((tr): tr is PlayerTrack => Boolean(tr));
 
     return (
       <main class="page-container">
@@ -201,11 +209,11 @@ export function PlaylistsView({
               <span class="meta-note">{t.playlistCount(items.length)}</span>
             </div>
             <div class="playlist-play-actions">
-              {playable.length > 0 && (
+              {playableTracks.length > 0 && (
                 <button
                   type="button"
                   class="lyrics-play-btn"
-                  onClick={() => onPlayAll(items)}
+                  onClick={() => onPlayAll(playableTracks)}
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M8 5.14v14l11-7-11-7z" />
@@ -223,14 +231,16 @@ export function PlaylistsView({
           </div>
         ) : (
           <ul class="muzmur-list" role="list" ref={listRef}>
-            {items.map((m, idx) => {
+            {items.map((entry, idx) => {
+              const { storedId, muzmur: m, version: v } = entry;
+              const isMulti = getVersions(m).length > 1;
               const isDragging = dragIndex === idx;
               const isDropTarget =
                 dragIndex !== null && overIndex === idx && dragIndex !== idx;
 
               return (
                 <li
-                  key={m.id}
+                  key={`${storedId}_${idx}`}
                   class={`playlist-item-row ${isDragging ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""}`}
                 >
                   <button
@@ -263,12 +273,17 @@ export function PlaylistsView({
                   <button
                     type="button"
                     class="muzmur-row"
-                    onClick={() => onSelectMuzmur(m)}
+                    onClick={() => onSelectMuzmur(m, v.id)}
                   >
                     <div class="muzmur-row-main">
-                      <span class="muzmur-title">{m.title}</span>
-                      {m.refrain[0] && (
-                        <span class="muzmur-preview">{m.refrain[0]}</span>
+                      <span class="muzmur-title-line">
+                        <span class="muzmur-title">{v.title || m.title}</span>
+                        {isMulti && (
+                          <span class="version-badge">{v.label}</span>
+                        )}
+                      </span>
+                      {v.refrain[0] && (
+                        <span class="muzmur-preview">{v.refrain[0]}</span>
                       )}
                     </div>
                   </button>
@@ -299,7 +314,7 @@ export function PlaylistsView({
                     <button
                       type="button"
                       class="mini-icon-btn danger"
-                      onClick={() => onRemoveFromPlaylist(selectedPlaylist.id, m.id)}
+                      onClick={() => onRemoveFromPlaylist(selectedPlaylist.id, storedId)}
                       aria-label={t.removeFromPlaylist}
                       title={t.removeFromPlaylist}
                     >

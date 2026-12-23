@@ -1,4 +1,5 @@
-import type { Muzmur } from "../types";
+import type { Muzmur, MuzmurVersion } from "../types";
+import { getVersions } from "./muzmur";
 
 /**
  * Normalizes Ethiopic / Amharic text for search according to the BRD:
@@ -62,12 +63,24 @@ export function sortMuzmursAmharic(muzmurs: Muzmur[]): Muzmur[] {
   return [...muzmurs].sort((a, b) => amharicCollator.compare(a.title, b.title));
 }
 
-export function buildSearchableText(muzmur: Muzmur): string {
+export function buildVersionSearchableText(
+  muzmurTitle: string,
+  version: MuzmurVersion
+): string {
   const parts: string[] = [
-    muzmur.title,
-    ...muzmur.refrain,
-    ...muzmur.verses.flat(),
-    ...(muzmur.translation ?? []),
+    muzmurTitle,
+    version.title,
+    version.label,
+    ...(version.melody ? [version.melody] : []),
+    ...version.refrain,
+    ...version.verses.flat(),
+    ...(version.translation ?? []),
   ];
   return normalizeAmharicForSearch(parts.join(" "));
+}
+
+export function buildSearchableText(muzmur: Muzmur): string {
+  return getVersions(muzmur)
+    .map((v) => buildVersionSearchableText(muzmur.title, v))
+    .join(" ");
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Muzmur, PlaybackSpeed, RepeatMode } from "../types";
+import type { Muzmur, PlaybackSpeed, PlayerTrack, RepeatMode } from "../types";
+import { getAllPlayableTracks } from "../utils/muzmur";
 
 const STORAGE_REPEAT = "qz_repeat";
 const STORAGE_SPEED = "qz_speed";
@@ -40,7 +41,7 @@ function readStoredAutoNext(): boolean {
 }
 
 export interface PlayerState {
-  currentMuzmur: Muzmur | null;
+  currentTrack: PlayerTrack | null;
   isPlaying: boolean;
   isLoading: boolean;
   error: boolean;
@@ -51,8 +52,8 @@ export interface PlayerState {
   speed: PlaybackSpeed;
   hasPrevious: boolean;
   hasNext: boolean;
-  playMuzmur: (m: Muzmur) => void;
-  playQueue: (tracks: Muzmur[], startId?: string) => void;
+  playTrack: (track: PlayerTrack) => void;
+  playQueue: (tracks: PlayerTrack[], startVersionId?: string) => void;
   togglePlayPause: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
@@ -72,7 +73,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     audioRef.current = el;
   }
 
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [currentVersionId, setCurrentVersionId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -81,27 +82,39 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
   const [autoNext, setAutoNext] = useState<boolean>(readStoredAutoNext);
   const [speed, setSpeed] = useState<PlaybackSpeed>(readStoredSpeed);
-  const [customQueueIds, setCustomQueueIds] = useState<string[] | null>(null);
+  const [customQueueVersionIds, setCustomQueueVersionIds] = useState<string[] | null>(
+    null
+  );
+
+  const allPlayableTracks = useMemo(
+    () => getAllPlayableTracks(muzmurs),
+    [muzmurs]
+  );
 
   const playableQueue = useMemo(() => {
-    if (customQueueIds) {
-      const byId = new Map(muzmurs.map((m) => [m.id, m]));
-      const list: Muzmur[] = [];
-      for (const id of customQueueIds) {
-        const item = byId.get(id);
-        if (item && item.audio) list.push(item);
+    if (customQueueVersionIds) {
+      const byVersionId = new Map(
+        allPlayableTracks.map((t) => [t.versionId, t])
+      );
+      const list: PlayerTrack[] = [];
+      for (const vid of customQueueVersionIds) {
+        const item = byVersionId.get(vid);
+        if (item) list.push(item);
       }
       if (list.length > 0) return list;
     }
-    return muzmurs.filter((m) => Boolean(m.audio));
-  }, [muzmurs, customQueueIds]);
+    return allPlayableTracks;
+  }, [allPlayableTracks, customQueueVersionIds]);
 
   const currentIndex = useMemo(
-    () => (currentId ? playableQueue.findIndex((m) => m.id === currentId) : -1),
-    [playableQueue, currentId]
+    () =>
+      currentVersionId
+        ? playableQueue.findIndex((t) => t.versionId === currentVersionId)
+        : -1,
+    [playableQueue, currentVersionId]
   );
 
-  const currentMuzmur = currentIndex >= 0 ? playableQueue[currentIndex] : null;
+  const currentTrack = currentIndex >= 0 ? playableQueue[currentIndex] : null;
 
   // Keep refs for event listeners and Media Session callbacks
   const repeatRef = useRef(repeatMode);
@@ -145,17 +158,17 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     }
   }, [speed]);
 
-  const loadAndPlay = useCallback((m: Muzmur) => {
+  const loadAndPlay = useCallback((track: PlayerTrack) => {
     const audio = audioRef.current;
-    if (!audio || !m.audio) return;
+    if (!audio) return;
 
-    setCurrentId(m.id);
+    setCurrentVersionId(track.versionId);
     setError(false);
     setIsLoading(true);
     setCurrentTime(0);
     setDuration(0);
 
-    audio.src = resolveAudioUrl(m.audio.url);
+    audio.src = resolveAudioUrl(track.audio.url);
     audio.playbackRate = speedRef.current;
     audio.load();
 
@@ -170,10 +183,10 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
 
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !currentMuzmur) return;
+    if (!audio || !currentTrack) return;
 
     if (error) {
-      loadAndPlay(currentMuzmur);
+      loadAndPlay(currentTrack);
       return;
     }
 
@@ -190,28 +203,28 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     } else {
       audio.pause();
     }
-  }, [currentMuzmur, error, loadAndPlay]);
+  }, [currentTrack, error, loadAndPlay]);
 
-  const playMuzmur = useCallback(
-    (m: Muzmur) => {
-      if (!m.audio) return;
-      setCustomQueueIds(null);
-      if (currentMuzmur && currentMuzmur.id === m.id) {
+  const playTrack = useCallback(
+    (track: PlayerTrack) => {
+      setCustomQueueVersionIds(null);
+      if (currentTrack && currentTrack.versionId === track.versionId) {
         togglePlayPause();
       } else {
-        loadAndPlay(m);
+        loadAndPlay(track);
       }
     },
-    [currentMuzmur, togglePlayPause, loadAndPlay]
+    [currentTrack, togglePlayPause, loadAndPlay]
   );
 
   const playQueue = useCallback(
-    (tracks: Muzmur[], startId?: string) => {
-      const playable = tracks.filter((m) => Boolean(m.audio));
-      if (playable.length === 0) return;
-      setCustomQueueIds(playable.map((m) => m.id));
+    (tracks: PlayerTrack[], startVersionId?: string) => {
+      if (tracks.length === 0) return;
+      setCustomQueueVersionIds(tracks.map((t) => t.versionId));
       const first =
-        (startId ? playable.find((m) => m.id === startId) : null) ?? playable[0];
+        (startVersionId
+          ? tracks.find((t) => t.versionId === startVersionId)
+          : null) ?? tracks[0];
       loadAndPlay(first);
     },
     [loadAndPlay]
@@ -285,10 +298,10 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   }, []);
 
   const retry = useCallback(() => {
-    if (currentMuzmur) {
-      loadAndPlay(currentMuzmur);
+    if (currentTrack) {
+      loadAndPlay(currentTrack);
     }
-  }, [currentMuzmur, loadAndPlay]);
+  }, [currentTrack, loadAndPlay]);
 
   // Attach HTMLAudioElement event listeners once
   useEffect(() => {
@@ -419,9 +432,11 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
 
-    if (currentMuzmur && typeof MediaMetadata !== "undefined") {
+    if (currentTrack && typeof MediaMetadata !== "undefined") {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: currentMuzmur.title,
+        title: currentTrack.versionLabel
+          ? `${currentTrack.title} (${currentTrack.versionLabel})`
+          : currentTrack.title,
         artist: appName,
       });
     } else {
@@ -471,7 +486,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       setHandler("seekforward", null);
       setHandler("seekto", null);
     };
-  }, [currentMuzmur, appName, prevTrack, nextTrack, seekBy, seekTo]);
+  }, [currentTrack, appName, prevTrack, nextTrack, seekBy, seekTo]);
 
   const hasPrevious =
     playableQueue.length > 0 && (currentIndex > 0 || repeatMode === "all");
@@ -480,7 +495,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     (currentIndex < playableQueue.length - 1 || repeatMode === "all");
 
   return {
-    currentMuzmur,
+    currentTrack,
     isPlaying,
     isLoading,
     error,
@@ -491,7 +506,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     speed,
     hasPrevious,
     hasNext,
-    playMuzmur,
+    playTrack,
     playQueue,
     togglePlayPause,
     nextTrack,

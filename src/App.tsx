@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import type { Catalog, Language, LengthFilter, Muzmur, TabId, ThemeMode } from "./types";
+import type {
+  Catalog,
+  Language,
+  LengthFilter,
+  Muzmur,
+  MuzmurVersion,
+  PlayerTrack,
+  TabId,
+  ThemeMode,
+} from "./types";
 import { translations } from "./i18n";
 import {
-  buildSearchableText,
+  buildVersionSearchableText,
   normalizeAmharicForSearch,
   sortMuzmursAmharic,
 } from "./utils/amharic";
+import {
+  findVersionById,
+  getVersions,
+  muzmurMatchesLength,
+  normalizeCatalogMuzmurs,
+  toPlayerTrack,
+} from "./utils/muzmur";
 import {
   getCachedCatalog,
   requestPersistentStorage,
@@ -13,12 +29,15 @@ import {
 } from "./utils/db";
 import { TopBar } from "./components/TopBar";
 import { BottomNav } from "./components/BottomNav";
-import { MuzmurList } from "./components/MuzmurList";
+import { MuzmurList, type MuzmurListItem } from "./components/MuzmurList";
 import { LyricsView } from "./components/LyricsView";
 import { FavoritesView } from "./components/FavoritesView";
 import { PlaylistsView } from "./components/PlaylistsView";
 import { SettingsView } from "./components/SettingsView";
-import { AddToPlaylistSheet } from "./components/AddToPlaylistSheet";
+import {
+  AddToPlaylistSheet,
+  type PlaylistSheetTarget,
+} from "./components/AddToPlaylistSheet";
 import { OnboardingTour } from "./components/OnboardingTour";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { FullPlayer } from "./components/FullPlayer";
@@ -30,6 +49,28 @@ const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
 const STORAGE_FONT_SIZE = "qz_font_size";
 const STORAGE_REDUCE_TRANSPARENCY = "qz_reduce_transparency";
+
+interface SelectedRoute {
+  id: string;
+  versionId: string | null;
+}
+
+function parseMuzmurHash(hash: string): SelectedRoute | null {
+  const match = hash.match(/^#\/muzmur\/([^/]+)(?:\/(.+))?$/);
+  if (!match) return null;
+  return {
+    id: decodeURIComponent(match[1]),
+    versionId: match[2] ? decodeURIComponent(match[2]) : null,
+  };
+}
+
+function buildMuzmurHash(muzmur: Muzmur, versionId?: string | null): string {
+  const versions = getVersions(muzmur);
+  if (versionId && versions.length > 1) {
+    return `#/muzmur/${encodeURIComponent(muzmur.id)}/${encodeURIComponent(versionId)}`;
+  }
+  return `#/muzmur/${encodeURIComponent(muzmur.id)}`;
+}
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -78,13 +119,12 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("muzmurs");
   const [searchQuery, setSearchQuery] = useState("");
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    const hash = window.location.hash;
-    const match = hash.match(/^#\/muzmur\/(.+)$/);
-    return match ? decodeURIComponent(match[1]) : null;
-  });
+  const [selectedRoute, setSelectedRoute] = useState<SelectedRoute | null>(() =>
+    parseMuzmurHash(window.location.hash)
+  );
   const [playerOpen, setPlayerOpen] = useState(false);
-  const [playlistSheetMuzmur, setPlaylistSheetMuzmur] = useState<Muzmur | null>(null);
+  const [playlistSheetTarget, setPlaylistSheetTarget] =
+    useState<PlaylistSheetTarget | null>(null);
 
   const t = translations[language];
   const player = usePlayer(muzmurs, t.appName);
@@ -170,8 +210,7 @@ export function App() {
   // Sync browser back/forward navigation with hash
   useEffect(() => {
     const onHashChange = () => {
-      const match = window.location.hash.match(/^#\/muzmur\/(.+)$/);
-      setSelectedId(match ? decodeURIComponent(match[1]) : null);
+      setSelectedRoute(parseMuzmurHash(window.location.hash));
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -184,7 +223,7 @@ export function App() {
       setError(false);
       const cached = await getCachedCatalog();
       if (cached && Array.isArray(cached.muzmurs) && cached.muzmurs.length > 0) {
-        setMuzmurs(sortMuzmursAmharic(cached.muzmurs));
+        setMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(cached.muzmurs)));
         setLoading(false);
         hasCached = true;
       }
@@ -196,7 +235,7 @@ export function App() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Catalog = await res.json();
-      setMuzmurs(sortMuzmursAmharic(data.muzmurs ?? []));
+      setMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(data.muzmurs ?? [])));
       setError(false);
       void saveCachedCatalog(data);
     } catch {
@@ -220,68 +259,161 @@ export function App() {
   }, [isOnline, loadCatalog]);
 
   // Auto-download audio on first play when online
-  const handlePlayMuzmur = useCallback(
-    (m: Muzmur) => {
-      player.playMuzmur(m);
-      if (isOnline && m.audio && !downloads.isDownloaded(m)) {
-        void downloads.downloadMuzmur(m);
+  const handlePlayVersion = useCallback(
+    (m: Muzmur, v: MuzmurVersion) => {
+      const track = toPlayerTrack(m, v);
+      if (!track) return;
+      player.playTrack(track);
+      const dlItem = { id: v.id, audio: v.audio };
+      if (isOnline && v.audio && !downloads.isDownloaded(dlItem)) {
+        void downloads.downloadItem(dlItem);
       }
     },
     [player, isOnline, downloads]
   );
 
   const handlePlayAll = useCallback(
-    (tracks: Muzmur[]) => {
-      const playable = tracks.filter((m) => Boolean(m.audio));
-      if (playable.length === 0) return;
-      player.playQueue(playable);
-      const first = playable[0];
-      if (isOnline && first.audio && !downloads.isDownloaded(first)) {
-        void downloads.downloadMuzmur(first);
+    (tracks: PlayerTrack[]) => {
+      if (tracks.length === 0) return;
+      player.playQueue(tracks);
+      const first = tracks[0];
+      const dlItem = { id: first.versionId, audio: first.audio };
+      if (isOnline && !downloads.isDownloaded(dlItem)) {
+        void downloads.downloadItem(dlItem);
       }
     },
     [player, isOnline, downloads]
   );
 
+  const isMuzmurFavorite = useCallback(
+    (m: Muzmur) => {
+      if (userData.isFavorite(m.id)) return true;
+      return getVersions(m).some((v) => userData.isFavorite(v.id));
+    },
+    [userData]
+  );
+
+  const toggleMuzmurFavorite = useCallback(
+    (m: Muzmur) => {
+      const relatedIds = getVersions(m)
+        .map((v) => v.id)
+        .filter((id) => id !== m.id);
+      userData.toggleFavorite(m.id, relatedIds);
+    },
+    [userData]
+  );
+
   const favoriteMuzmurs = useMemo(() => {
     const byId = new Map(muzmurs.map((m) => [m.id, m]));
-    return userData.favoriteIds
-      .map((id) => byId.get(id))
-      .filter((m): m is Muzmur => Boolean(m));
+    const seen = new Set<string>();
+    const list: Muzmur[] = [];
+    for (const id of userData.favoriteIds) {
+      const direct = byId.get(id);
+      const resolved = direct ?? findVersionById(muzmurs, id)?.muzmur ?? null;
+      if (resolved && !seen.has(resolved.id)) {
+        seen.add(resolved.id);
+        list.push(resolved);
+      }
+    }
+    return list;
   }, [muzmurs, userData.favoriteIds]);
 
-  // Precompute normalized search strings once when catalog loads
-  const searchIndex = useMemo(() => {
-    const map = new Map<string, string>();
+  // Precompute normalized search strings per version once when catalog loads
+  const versionSearchIndex = useMemo(() => {
+    const map = new Map<string, { version: MuzmurVersion; haystack: string }[]>();
     for (const m of muzmurs) {
-      map.set(m.id, buildSearchableText(m));
+      map.set(
+        m.id,
+        getVersions(m).map((v) => ({
+          version: v,
+          haystack: buildVersionSearchableText(m.title, v),
+        }))
+      );
     }
     return map;
   }, [muzmurs]);
 
-  const filteredMuzmurs = useMemo(() => {
+  const filteredItems = useMemo<MuzmurListItem[]>(() => {
     const normalizedQuery = normalizeAmharicForSearch(searchQuery);
-    return muzmurs.filter((m) => {
-      if (lengthFilter !== "all" && m.length !== lengthFilter) return false;
-      if (!normalizedQuery) return true;
-      const haystack = searchIndex.get(m.id) ?? "";
-      return haystack.includes(normalizedQuery);
-    });
-  }, [muzmurs, searchIndex, searchQuery, lengthFilter]);
+    const items: MuzmurListItem[] = [];
 
-  const selectedMuzmur = useMemo(
-    () => (selectedId ? muzmurs.find((m) => m.id === selectedId) ?? null : null),
-    [muzmurs, selectedId]
-  );
+    for (const m of muzmurs) {
+      if (!muzmurMatchesLength(m, lengthFilter)) continue;
 
-  const openMuzmur = (m: Muzmur) => {
-    setSelectedId(m.id);
-    window.location.hash = `#/muzmur/${encodeURIComponent(m.id)}`;
+      if (!normalizedQuery) {
+        if (lengthFilter !== "all") {
+          const matchingVersion = getVersions(m).find(
+            (v) => v.length === lengthFilter
+          );
+          items.push({
+            muzmur: m,
+            matchedVersionId: matchingVersion?.id,
+            previewLine: matchingVersion?.refrain[0],
+          });
+        } else {
+          items.push({ muzmur: m });
+        }
+        continue;
+      }
+
+      const entries = versionSearchIndex.get(m.id) ?? [];
+      const matches = entries.filter((e) => e.haystack.includes(normalizedQuery));
+      if (matches.length === 0) continue;
+
+      const best =
+        (lengthFilter !== "all"
+          ? matches.find((e) => e.version.length === lengthFilter)
+          : null) ?? matches[0];
+
+      items.push({
+        muzmur: m,
+        matchedVersionId: best.version.id,
+        previewLine: best.version.refrain[0],
+      });
+    }
+
+    return items;
+  }, [muzmurs, versionSearchIndex, searchQuery, lengthFilter]);
+
+  const resolvedSelection = useMemo(() => {
+    if (!selectedRoute) return null;
+    const direct = muzmurs.find((m) => m.id === selectedRoute.id);
+    if (direct) {
+      const versions = getVersions(direct);
+      const validVersion = selectedRoute.versionId
+        ? versions.find((v) => v.id === selectedRoute.versionId) ?? versions[0]
+        : versions[0];
+      return { muzmur: direct, versionId: validVersion.id };
+    }
+    // Backwards compatibility: if an old link pointed to a version ID that is now inside a group
+    const byVersion = findVersionById(muzmurs, selectedRoute.id);
+    if (byVersion) {
+      return { muzmur: byVersion.muzmur, versionId: byVersion.version.id };
+    }
+    return null;
+  }, [muzmurs, selectedRoute]);
+
+  const openMuzmur = (m: Muzmur, versionId?: string) => {
+    const targetVersionId = versionId ?? null;
+    setSelectedRoute({ id: m.id, versionId: targetVersionId });
+    window.location.hash = buildMuzmurHash(m, targetVersionId);
     window.scrollTo({ top: 0 });
   };
 
+  const handleSelectVersion = (versionId: string) => {
+    if (!resolvedSelection) return;
+    const { muzmur } = resolvedSelection;
+    setSelectedRoute({ id: muzmur.id, versionId });
+    const nextHash = buildMuzmurHash(muzmur, versionId);
+    try {
+      window.history.replaceState(null, "", nextHash);
+    } catch {
+      window.location.hash = nextHash;
+    }
+  };
+
   const closeMuzmur = () => {
-    setSelectedId(null);
+    setSelectedRoute(null);
     if (window.location.hash) {
       window.location.hash = "";
     }
@@ -289,21 +421,21 @@ export function App() {
 
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
-    if (selectedId) {
+    if (selectedRoute) {
       closeMuzmur();
     }
     window.scrollTo({ top: 0 });
   };
 
   return (
-    <div class={`app-shell ${player.currentMuzmur ? "has-mini-player" : ""}`}>
+    <div class={`app-shell ${player.currentTrack ? "has-mini-player" : ""}`}>
       <TopBar
         t={t}
         language={language}
         onLanguageChange={setLanguage}
         theme={theme}
         onThemeChange={setTheme}
-        showBack={Boolean(selectedMuzmur)}
+        showBack={Boolean(resolvedSelection)}
         onBack={closeMuzmur}
       />
 
@@ -326,25 +458,29 @@ export function App() {
             </button>
           </div>
         </main>
-      ) : selectedMuzmur ? (
+      ) : resolvedSelection ? (
         <LyricsView
           t={t}
-          muzmur={selectedMuzmur}
+          muzmur={resolvedSelection.muzmur}
+          activeVersionId={resolvedSelection.versionId}
+          onSelectVersion={handleSelectVersion}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
-          isCurrentTrack={player.currentMuzmur?.id === selectedMuzmur.id}
+          currentPlayingVersionId={player.currentTrack?.versionId ?? null}
           isPlaying={player.isPlaying}
-          onPlayMuzmur={handlePlayMuzmur}
-          isFavorite={userData.isFavorite(selectedMuzmur.id)}
-          onToggleFavorite={() => userData.toggleFavorite(selectedMuzmur.id)}
-          onOpenAddToPlaylist={() => setPlaylistSheetMuzmur(selectedMuzmur)}
+          onPlayVersion={handlePlayVersion}
+          isFavorite={isMuzmurFavorite(resolvedSelection.muzmur)}
+          onToggleFavorite={() => toggleMuzmurFavorite(resolvedSelection.muzmur)}
+          onOpenAddToPlaylist={(muzmur, version) =>
+            setPlaylistSheetTarget({ muzmur, version })
+          }
         />
       ) : activeTab === "favorites" ? (
         <FavoritesView
           t={t}
           favorites={favoriteMuzmurs}
-          onSelectMuzmur={openMuzmur}
-          onToggleFavorite={userData.toggleFavorite}
+          onSelectMuzmur={(m) => openMuzmur(m)}
+          onToggleFavorite={toggleMuzmurFavorite}
           onPlayAll={handlePlayAll}
         />
       ) : activeTab === "playlists" ? (
@@ -378,15 +514,15 @@ export function App() {
       ) : (
         <MuzmurList
           t={t}
-          muzmurs={filteredMuzmurs}
+          items={filteredItems}
           totalCount={muzmurs.length}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           lengthFilter={lengthFilter}
           onLengthFilterChange={setLengthFilter}
           onSelectMuzmur={openMuzmur}
-          isFavorite={userData.isFavorite}
-          onToggleFavorite={userData.toggleFavorite}
+          isFavorite={isMuzmurFavorite}
+          onToggleFavorite={toggleMuzmurFavorite}
           profileName={userData.profileName}
         />
       )}
@@ -408,17 +544,17 @@ export function App() {
         player={player}
         isOpen={playerOpen}
         onClose={() => setPlayerOpen(false)}
-        onOpenLyrics={(id) => {
-          const found = muzmurs.find((m) => m.id === id);
-          if (found) openMuzmur(found);
+        onOpenLyrics={(muzmurId, versionId) => {
+          const found = muzmurs.find((m) => m.id === muzmurId);
+          if (found) openMuzmur(found, versionId);
         }}
       />
 
       <AddToPlaylistSheet
         t={t}
-        muzmur={playlistSheetMuzmur}
+        target={playlistSheetTarget}
         playlists={userData.playlists}
-        onClose={() => setPlaylistSheetMuzmur(null)}
+        onClose={() => setPlaylistSheetTarget(null)}
         onToggleInPlaylist={userData.toggleMuzmurInPlaylist}
         onCreatePlaylist={userData.createPlaylist}
       />

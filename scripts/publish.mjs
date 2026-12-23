@@ -102,8 +102,12 @@ function parseMuzmurText(rawContent, fileName) {
   }
   idx++;
 
-  // Optional header fields (e.g. length: short | long) before lyrics begin
+  // Optional header fields (length, group, group-title, version/tab, melody) before lyrics begin
   let lengthOverride = null;
+  let group = null;
+  let groupTitle = null;
+  let versionLabel = null;
+  let melody = null;
   while (idx < rawLines.length) {
     const trimmed = collapseSpaces(rawLines[idx]);
     if (trimmed === "") {
@@ -119,6 +123,34 @@ function parseMuzmurText(rawContent, fileName) {
         return { errors };
       }
       lengthOverride = val;
+      idx++;
+      continue;
+    }
+    if (/^group\s*:/i.test(trimmed)) {
+      const val = collapseSpaces(trimmed.replace(/^group\s*:/i, ""));
+      if (!val) {
+        errors.push(`${fileName}: Value after "group:" is empty.`);
+        return { errors };
+      }
+      group = val;
+      idx++;
+      continue;
+    }
+    if (/^group[-_]?title\s*:/i.test(trimmed)) {
+      const val = collapseSpaces(trimmed.replace(/^group[-_]?title\s*:/i, ""));
+      if (val) groupTitle = val;
+      idx++;
+      continue;
+    }
+    if (/^(version|tab)\s*:/i.test(trimmed)) {
+      const val = collapseSpaces(trimmed.replace(/^(version|tab)\s*:/i, ""));
+      if (val) versionLabel = val;
+      idx++;
+      continue;
+    }
+    if (/^melody\s*:/i.test(trimmed)) {
+      const val = collapseSpaces(trimmed.replace(/^melody\s*:/i, ""));
+      if (val) melody = val;
       idx++;
       continue;
     }
@@ -188,6 +220,10 @@ function parseMuzmurText(rawContent, fileName) {
       refrain,
       verses: nonEmptyVerses,
       translation: translation.length > 0 ? translation : null,
+      melody,
+      group,
+      groupTitle,
+      versionLabel,
     },
   };
 }
@@ -288,7 +324,7 @@ async function main() {
     a.localeCompare(b, undefined, { numeric: true })
   );
 
-  const muzmurs = [];
+  const parsedEntries = [];
   let audioConvertedCount = 0;
   let totalAudioBytes = 0;
 
@@ -350,11 +386,89 @@ async function main() {
       }
     }
 
-    muzmurs.push({
+    parsedEntries.push({
       id,
+      fileName: txtFile.name,
       ...parsed.data,
       audio: audioInfo,
     });
+  }
+
+  // Group ONLY entries with an explicit `group:` header (never auto-group by title)
+  const standaloneIds = new Set(
+    parsedEntries.filter((e) => !e.group).map((e) => e.id)
+  );
+  const groupedBuckets = new Map();
+  const orderedKeys = [];
+
+  for (const entry of parsedEntries) {
+    if (!entry.group) {
+      orderedKeys.push({ kind: "single", entry });
+      continue;
+    }
+
+    if (standaloneIds.has(entry.group)) {
+      problems.push(
+        `${entry.fileName}: "group: ${entry.group}" matches standalone file ${entry.group}.txt. Add "group: ${entry.group}" to ${entry.group}.txt as well to group them. Keeping ${entry.fileName} separate.`
+      );
+      orderedKeys.push({ kind: "single", entry });
+      continue;
+    }
+
+    if (!groupedBuckets.has(entry.group)) {
+      groupedBuckets.set(entry.group, []);
+      orderedKeys.push({ kind: "group", groupId: entry.group });
+    }
+    groupedBuckets.get(entry.group).push(entry);
+  }
+
+  const muzmurs = [];
+  for (const item of orderedKeys) {
+    if (item.kind === "single") {
+      const e = item.entry;
+      const record = {
+        id: e.id,
+        title: e.title,
+        length: e.length,
+        lineCount: e.lineCount,
+        refrain: e.refrain,
+        verses: e.verses,
+        translation: e.translation,
+        ...(e.melody ? { melody: e.melody } : {}),
+        audio: e.audio,
+      };
+      muzmurs.push(record);
+    } else {
+      const members = groupedBuckets.get(item.groupId);
+      const versions = members.map((e, idx) => ({
+        id: e.id,
+        label: e.versionLabel || `ቁ ${idx + 1}`,
+        title: e.title,
+        length: e.length,
+        lineCount: e.lineCount,
+        refrain: e.refrain,
+        verses: e.verses,
+        translation: e.translation,
+        ...(e.melody ? { melody: e.melody } : {}),
+        audio: e.audio,
+      }));
+      const first = versions[0];
+      const sharedTitle =
+        members.find((e) => e.groupTitle)?.groupTitle || first.title;
+
+      muzmurs.push({
+        id: item.groupId,
+        title: sharedTitle,
+        length: first.length,
+        lineCount: first.lineCount,
+        refrain: first.refrain,
+        verses: first.verses,
+        translation: first.translation,
+        ...(first.melody ? { melody: first.melody } : {}),
+        audio: first.audio,
+        versions,
+      });
+    }
   }
 
   const catalog = {

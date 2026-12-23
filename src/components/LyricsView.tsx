@@ -1,17 +1,20 @@
-import type { Muzmur } from "../types";
+import type { Muzmur, MuzmurVersion } from "../types";
 import type { Strings } from "../i18n";
+import { getVersions } from "../utils/muzmur";
 
 interface LyricsViewProps {
   t: Strings;
   muzmur: Muzmur;
+  activeVersionId: string | null;
+  onSelectVersion: (versionId: string) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
-  isCurrentTrack: boolean;
+  currentPlayingVersionId: string | null;
   isPlaying: boolean;
-  onPlayMuzmur: (m: Muzmur) => void;
+  onPlayVersion: (muzmur: Muzmur, version: MuzmurVersion) => void;
   isFavorite: boolean;
   onToggleFavorite: () => void;
-  onOpenAddToPlaylist: () => void;
+  onOpenAddToPlaylist: (muzmur: Muzmur, version: MuzmurVersion) => void;
 }
 
 const MIN_FONT = 15;
@@ -37,31 +40,69 @@ function renderLineWithRepeats(line: string) {
 export function LyricsView({
   t,
   muzmur,
+  activeVersionId,
+  onSelectVersion,
   fontSize,
   onFontSizeChange,
-  isCurrentTrack,
+  currentPlayingVersionId,
   isPlaying,
-  onPlayMuzmur,
+  onPlayVersion,
   isFavorite,
   onToggleFavorite,
   onOpenAddToPlaylist,
 }: LyricsViewProps) {
-  const thisTrackPlaying = isCurrentTrack && isPlaying;
+  const versions = getVersions(muzmur);
+  const activeVersion =
+    (activeVersionId ? versions.find((v) => v.id === activeVersionId) : null) ??
+    versions[0];
+  const hasMultipleVersions = versions.length > 1;
+  const thisTrackPlaying =
+    currentPlayingVersionId === activeVersion.id && isPlaying;
 
   return (
     <main class="page-container lyrics-page">
       <div class="lyrics-header">
-        <div>
+        <div class="lyrics-header-main">
           <h2 class="lyrics-title">{muzmur.title}</h2>
+
+          {hasMultipleVersions && (
+            <div
+              class="version-tabs"
+              role="tablist"
+              aria-label={t.versionsLabel}
+            >
+              {versions.map((v) => {
+                const selected = v.id === activeVersion.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    class={`version-tab ${selected ? "active" : ""}`}
+                    onClick={() => onSelectVersion(v.id)}
+                  >
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div class="lyrics-meta">
-            <span class={`length-badge ${muzmur.length}`}>
-              {muzmur.length === "short" ? t.shortLabel : t.longLabel}
+            <span class={`length-badge ${activeVersion.length}`}>
+              {activeVersion.length === "short" ? t.shortLabel : t.longLabel}
             </span>
-            {muzmur.audio ? (
+            {activeVersion.melody && (
+              <span class="melody-badge">
+                {t.melodyLabel}: {activeVersion.melody}
+              </span>
+            )}
+            {activeVersion.audio ? (
               <button
                 type="button"
                 class={`lyrics-play-btn ${thisTrackPlaying ? "playing" : ""}`}
-                onClick={() => onPlayMuzmur(muzmur)}
+                onClick={() => onPlayVersion(muzmur, activeVersion)}
                 aria-label={thisTrackPlaying ? t.pause : t.play}
               >
                 {thisTrackPlaying ? (
@@ -80,6 +121,7 @@ export function LyricsView({
               <span class="meta-note">{t.lyricsOnly}</span>
             )}
           </div>
+
           <div class="lyrics-user-actions">
             <button
               type="button"
@@ -104,7 +146,7 @@ export function LyricsView({
             <button
               type="button"
               class="lyrics-dl-btn"
-              onClick={onOpenAddToPlaylist}
+              onClick={() => onOpenAddToPlaylist(muzmur, activeVersion)}
             >
               <svg
                 width="15"
@@ -146,42 +188,50 @@ export function LyricsView({
         </div>
       </div>
 
-      <article
-        class="lyrics-body"
-        style={{ fontSize: `${fontSize}px` }}
-      >
-        {muzmur.refrain.length > 0 && (
-          <section class="stanza refrain">
-            {muzmur.refrain.map((line, i) => (
-              <p key={i} class="lyric-line">
-                {renderLineWithRepeats(line)}
-              </p>
-            ))}
-          </section>
-        )}
+      <div role={hasMultipleVersions ? "tabpanel" : undefined}>
+        <article
+          class="lyrics-body"
+          style={{ fontSize: `${fontSize}px` }}
+        >
+          {hasMultipleVersions &&
+            activeVersion.title &&
+            activeVersion.title !== muzmur.title && (
+              <p class="lyrics-version-title">{activeVersion.title}</p>
+            )}
 
-        {muzmur.verses.map((verse, vIdx) => (
-          <section key={vIdx} class="stanza verse">
-            <p class="verse-marker">አዝ፡-</p>
-            {verse.map((line, lIdx) => (
-              <p key={lIdx} class="lyric-line">
-                {renderLineWithRepeats(line)}
-              </p>
-            ))}
-          </section>
-        ))}
+          {activeVersion.refrain.length > 0 && (
+            <section class="stanza refrain">
+              {activeVersion.refrain.map((line, i) => (
+                <p key={i} class="lyric-line">
+                  {renderLineWithRepeats(line)}
+                </p>
+              ))}
+            </section>
+          )}
 
-        {muzmur.translation && muzmur.translation.length > 0 && (
-          <section class="translation-box">
-            <h3 class="translation-heading">{t.translationHeading}</h3>
-            {muzmur.translation.map((line, i) => (
-              <p key={i} class="translation-line">
-                {line}
-              </p>
-            ))}
-          </section>
-        )}
-      </article>
+          {activeVersion.verses.map((verse, vIdx) => (
+            <section key={vIdx} class="stanza verse">
+              <p class="verse-marker">አዝ፡-</p>
+              {verse.map((line, lIdx) => (
+                <p key={lIdx} class="lyric-line">
+                  {renderLineWithRepeats(line)}
+                </p>
+              ))}
+            </section>
+          ))}
+
+          {activeVersion.translation && activeVersion.translation.length > 0 && (
+            <section class="translation-box">
+              <h3 class="translation-heading">{t.translationHeading}</h3>
+              {activeVersion.translation.map((line, i) => (
+                <p key={i} class="translation-line">
+                  {line}
+                </p>
+              ))}
+            </section>
+          )}
+        </article>
+      </div>
     </main>
   );
 }

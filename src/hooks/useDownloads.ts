@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Muzmur } from "../types";
+import type { AudioInfo, Muzmur } from "../types";
+import { getVersions } from "../utils/muzmur";
 import {
   AUDIO_CACHE_NAME,
   clearAllDownloadRecords,
@@ -9,6 +10,11 @@ import {
   saveDownloadRecord,
   type DownloadRecord,
 } from "../utils/db";
+
+export interface DownloadableItem {
+  id: string;
+  audio: AudioInfo | null;
+}
 
 export interface ActiveDownload {
   progress: number; // 0..1
@@ -32,11 +38,11 @@ export interface DownloadsState {
   totalAudioCount: number;
   remainingBytes: number;
   downloadedBytes: number;
-  isDownloaded: (m: Muzmur) => boolean;
-  downloadMuzmur: (m: Muzmur) => Promise<boolean>;
+  isDownloaded: (item: DownloadableItem) => boolean;
+  downloadItem: (item: DownloadableItem) => Promise<boolean>;
   cancelDownload: (id: string) => void;
-  deleteDownload: (m: Muzmur) => Promise<void>;
-  downloadList: (items: Muzmur[]) => Promise<void>;
+  deleteDownload: (item: DownloadableItem) => Promise<void>;
+  downloadList: (items: DownloadableItem[]) => Promise<void>;
   downloadAll: () => Promise<void>;
   cancelDownloadAll: () => void;
   deleteAllDownloads: () => Promise<void>;
@@ -57,6 +63,16 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
   const batchCancelledRef = useRef(false);
   const recordsRef = useRef(records);
   recordsRef.current = records;
+
+  const allVersions = useMemo<DownloadableItem[]>(() => {
+    const items: DownloadableItem[] = [];
+    for (const m of muzmurs) {
+      for (const v of getVersions(m)) {
+        items.push({ id: v.id, audio: v.audio });
+      }
+    }
+    return items;
+  }, [muzmurs]);
 
   // Load saved download records from IndexedDB and verify against Cache Storage
   useEffect(() => {
@@ -93,35 +109,35 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
   }, []);
 
   const isDownloaded = useCallback(
-    (m: Muzmur) => {
-      if (!m.audio) return false;
-      const rec = records[m.id];
-      return Boolean(rec && rec.hash === m.audio.hash);
+    (item: DownloadableItem) => {
+      if (!item.audio) return false;
+      const rec = records[item.id];
+      return Boolean(rec && rec.hash === item.audio.hash);
     },
     [records]
   );
 
-  const downloadMuzmur = useCallback(async (m: Muzmur): Promise<boolean> => {
-    if (!m.audio || typeof caches === "undefined") return false;
-    if (controllersRef.current.has(m.id)) return false;
+  const downloadItem = useCallback(async (item: DownloadableItem): Promise<boolean> => {
+    if (!item.audio || typeof caches === "undefined") return false;
+    if (controllersRef.current.has(item.id)) return false;
 
-    const existing = recordsRef.current[m.id];
-    if (existing && existing.hash === m.audio.hash) return true;
+    const existing = recordsRef.current[item.id];
+    if (existing && existing.hash === item.audio.hash) return true;
 
-    const absUrl = resolveAudioAbsoluteUrl(m.audio.url);
+    const absUrl = resolveAudioAbsoluteUrl(item.audio.url);
     const controller = new AbortController();
-    controllersRef.current.set(m.id, controller);
+    controllersRef.current.set(item.id, controller);
 
     setErrors((prev) => {
-      if (!prev[m.id]) return prev;
+      if (!prev[item.id]) return prev;
       const next = { ...prev };
-      delete next[m.id];
+      delete next[item.id];
       return next;
     });
 
     setActiveDownloads((prev) => ({
       ...prev,
-      [m.id]: { progress: 0, loaded: 0, total: m.audio!.size },
+      [item.id]: { progress: 0, loaded: 0, total: item.audio!.size },
     }));
 
     try {
@@ -132,7 +148,7 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const contentType = response.headers.get("Content-Type") || "audio/mp4";
-      const headerTotal = Number(response.headers.get("Content-Length")) || m.audio.size;
+      const headerTotal = Number(response.headers.get("Content-Length")) || item.audio.size;
 
       let blob: Blob;
       if (response.body && typeof response.body.getReader === "function") {
@@ -149,7 +165,7 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
             const total = Math.max(headerTotal, loaded);
             setActiveDownloads((prev) => ({
               ...prev,
-              [m.id]: {
+              [item.id]: {
                 progress: total > 0 ? Math.min(1, loaded / total) : 0,
                 loaded,
                 total,
@@ -175,28 +191,28 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
       await cache.put(absUrl, cacheResponse);
 
       const record: DownloadRecord = {
-        id: m.id,
+        id: item.id,
         url: absUrl,
-        hash: m.audio.hash,
-        size: blob.size || m.audio.size,
+        hash: item.audio.hash,
+        size: blob.size || item.audio.size,
         downloadedAt: Date.now(),
       };
       await saveDownloadRecord(record);
 
-      setRecords((prev) => ({ ...prev, [m.id]: record }));
+      setRecords((prev) => ({ ...prev, [item.id]: record }));
       return true;
     } catch (err) {
       const isAbort = err instanceof DOMException && err.name === "AbortError";
       if (!isAbort) {
-        setErrors((prev) => ({ ...prev, [m.id]: true }));
+        setErrors((prev) => ({ ...prev, [item.id]: true }));
       }
       return false;
     } finally {
-      controllersRef.current.delete(m.id);
+      controllersRef.current.delete(item.id);
       setActiveDownloads((prev) => {
-        if (!prev[m.id]) return prev;
+        if (!prev[item.id]) return prev;
         const next = { ...prev };
-        delete next[m.id];
+        delete next[item.id];
         return next;
       });
     }
@@ -209,10 +225,10 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     }
   }, []);
 
-  const deleteDownload = useCallback(async (m: Muzmur) => {
-    cancelDownload(m.id);
-    const rec = recordsRef.current[m.id];
-    const absUrl = rec?.url ?? (m.audio ? resolveAudioAbsoluteUrl(m.audio.url) : null);
+  const deleteDownload = useCallback(async (item: DownloadableItem) => {
+    cancelDownload(item.id);
+    const rec = recordsRef.current[item.id];
+    const absUrl = rec?.url ?? (item.audio ? resolveAudioAbsoluteUrl(item.audio.url) : null);
 
     if (absUrl && typeof caches !== "undefined") {
       try {
@@ -222,21 +238,21 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
         // Ignore
       }
     }
-    await deleteDownloadRecord(m.id);
+    await deleteDownloadRecord(item.id);
     setRecords((prev) => {
-      if (!prev[m.id]) return prev;
+      if (!prev[item.id]) return prev;
       const next = { ...prev };
-      delete next[m.id];
+      delete next[item.id];
       return next;
     });
   }, [cancelDownload]);
 
   const downloadList = useCallback(
-    async (items: Muzmur[]) => {
-      const pending = items.filter((m) => {
-        if (!m.audio) return false;
-        const rec = recordsRef.current[m.id];
-        return !rec || rec.hash !== m.audio.hash;
+    async (items: DownloadableItem[]) => {
+      const pending = items.filter((item) => {
+        if (!item.audio) return false;
+        const rec = recordsRef.current[item.id];
+        return !rec || rec.hash !== item.audio.hash;
       });
       if (pending.length === 0) return;
 
@@ -246,9 +262,9 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
       let completed = 0;
       let failed = 0;
 
-      for (const m of pending) {
+      for (const item of pending) {
         if (batchCancelledRef.current) break;
-        const ok = await downloadMuzmur(m);
+        const ok = await downloadItem(item);
         if (batchCancelledRef.current) break;
         if (ok) {
           completed += 1;
@@ -260,12 +276,12 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
 
       setBatch((prev) => ({ ...prev, active: false }));
     },
-    [downloadMuzmur]
+    [downloadItem]
   );
 
   const downloadAll = useCallback(async () => {
-    await downloadList(muzmurs);
-  }, [muzmurs, downloadList]);
+    await downloadList(allVersions);
+  }, [allVersions, downloadList]);
 
   const cancelDownloadAll = useCallback(() => {
     batchCancelledRef.current = true;
@@ -289,20 +305,20 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     setErrors({});
   }, [cancelDownloadAll]);
 
-  // Quietly re-download any already-downloaded muzmur whose recording hash changed
+  // Quietly re-download any already-downloaded version whose recording hash changed
   useEffect(() => {
-    if (!isOnline || muzmurs.length === 0) return;
-    const outdated = muzmurs.filter((m) => {
-      if (!m.audio) return false;
-      const rec = recordsRef.current[m.id];
-      return Boolean(rec && rec.hash !== m.audio.hash);
+    if (!isOnline || allVersions.length === 0) return;
+    const outdated = allVersions.filter((item) => {
+      if (!item.audio) return false;
+      const rec = recordsRef.current[item.id];
+      return Boolean(rec && rec.hash !== item.audio.hash);
     });
     if (outdated.length === 0) return;
 
-    for (const m of outdated) {
-      void downloadMuzmur(m);
+    for (const item of outdated) {
+      void downloadItem(item);
     }
-  }, [muzmurs, isOnline, downloadMuzmur]);
+  }, [allVersions, isOnline, downloadItem]);
 
   const stats = useMemo(() => {
     let totalAudioCount = 0;
@@ -310,20 +326,20 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     let remainingBytes = 0;
     let downloadedBytes = 0;
 
-    for (const m of muzmurs) {
-      if (!m.audio) continue;
+    for (const item of allVersions) {
+      if (!item.audio) continue;
       totalAudioCount += 1;
-      const rec = records[m.id];
-      if (rec && rec.hash === m.audio.hash) {
+      const rec = records[item.id];
+      if (rec && rec.hash === item.audio.hash) {
         downloadedCount += 1;
-        downloadedBytes += rec.size || m.audio.size;
+        downloadedBytes += rec.size || item.audio.size;
       } else {
-        remainingBytes += m.audio.size;
+        remainingBytes += item.audio.size;
       }
     }
 
     return { totalAudioCount, downloadedCount, remainingBytes, downloadedBytes };
-  }, [muzmurs, records]);
+  }, [allVersions, records]);
 
   return {
     records,
@@ -332,7 +348,7 @@ export function useDownloads(muzmurs: Muzmur[], isOnline: boolean): DownloadsSta
     batch,
     ...stats,
     isDownloaded,
-    downloadMuzmur,
+    downloadItem,
     cancelDownload,
     deleteDownload,
     downloadList,

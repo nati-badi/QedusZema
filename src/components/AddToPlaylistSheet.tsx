@@ -1,19 +1,25 @@
 import { useEffect, useState } from "preact/hooks";
-import type { Muzmur, Playlist } from "../types";
+import type { Muzmur, MuzmurVersion, Playlist } from "../types";
 import type { Strings } from "../i18n";
+import { getVersions } from "../utils/muzmur";
+
+export interface PlaylistSheetTarget {
+  muzmur: Muzmur;
+  version: MuzmurVersion;
+}
 
 interface AddToPlaylistSheetProps {
   t: Strings;
-  muzmur: Muzmur | null;
+  target: PlaylistSheetTarget | null;
   playlists: Playlist[];
   onClose: () => void;
-  onToggleInPlaylist: (playlistId: string, muzmurId: string) => void;
-  onCreatePlaylist: (name: string, initialMuzmurId?: string) => Playlist | null;
+  onToggleInPlaylist: (playlistId: string, versionId: string) => void;
+  onCreatePlaylist: (name: string, initialVersionId?: string) => Playlist | null;
 }
 
 export function AddToPlaylistSheet({
   t,
-  muzmur,
+  target,
   playlists,
   onClose,
   onToggleInPlaylist,
@@ -22,20 +28,26 @@ export function AddToPlaylistSheet({
   const [newName, setNewName] = useState("");
 
   useEffect(() => {
-    if (!muzmur) return;
+    if (!target) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [muzmur, onClose]);
+  }, [target, onClose]);
 
-  if (!muzmur) return null;
+  if (!target) return null;
+
+  const { muzmur, version } = target;
+  const isMulti = getVersions(muzmur).length > 1;
+  const subtitle = isMulti
+    ? `${muzmur.title} · ${version.label}`
+    : muzmur.title;
 
   const handleCreate = (e: Event) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    onCreatePlaylist(newName, muzmur.id);
+    onCreatePlaylist(newName, version.id);
     setNewName("");
   };
 
@@ -66,18 +78,18 @@ export function AddToPlaylistSheet({
           </button>
         </div>
 
-        <p class="modal-sheet-subtitle">{muzmur.title}</p>
+        <p class="modal-sheet-subtitle">{subtitle}</p>
 
         {playlists.length > 0 && (
           <ul class="sheet-playlist-list" role="list">
             {playlists.map((pl) => {
-              const checked = pl.muzmurIds.includes(muzmur.id);
+              const checked = pl.muzmurIds.includes(version.id);
               return (
                 <li key={pl.id}>
                   <button
                     type="button"
                     class={`sheet-playlist-row ${checked ? "checked" : ""}`}
-                    onClick={() => onToggleInPlaylist(pl.id, muzmur.id)}
+                    onClick={() => onToggleInPlaylist(pl.id, version.id)}
                     aria-pressed={checked}
                   >
                     <span class="sheet-playlist-check" aria-hidden="true">

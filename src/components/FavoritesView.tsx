@@ -1,12 +1,13 @@
-import type { Muzmur } from "../types";
+import type { Muzmur, PlayerTrack } from "../types";
 import type { Strings } from "../i18n";
+import { getAllPlayableTracks, getMuzmurLengths, getVersions } from "../utils/muzmur";
 
 interface FavoritesViewProps {
   t: Strings;
   favorites: Muzmur[];
   onSelectMuzmur: (m: Muzmur) => void;
-  onToggleFavorite: (id: string) => void;
-  onPlayAll: (tracks: Muzmur[]) => void;
+  onToggleFavorite: (m: Muzmur) => void;
+  onPlayAll: (tracks: PlayerTrack[]) => void;
 }
 
 export function FavoritesView({
@@ -16,7 +17,8 @@ export function FavoritesView({
   onToggleFavorite,
   onPlayAll,
 }: FavoritesViewProps) {
-  const hasPlayable = favorites.some((m) => Boolean(m.audio));
+  const playableTracks = getAllPlayableTracks(favorites);
+  const hasPlayable = playableTracks.length > 0;
 
   return (
     <main class="page-container">
@@ -26,7 +28,7 @@ export function FavoritesView({
           <button
             type="button"
             class="lyrics-play-btn"
-            onClick={() => onPlayAll(favorites)}
+            onClick={() => onPlayAll(playableTracks)}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5.14v14l11-7-11-7z" />
@@ -43,7 +45,11 @@ export function FavoritesView({
         </div>
       ) : (
         <ul class="muzmur-list" role="list">
-          {favorites.map((m) => (
+          {favorites.map((m) => {
+            const versions = getVersions(m);
+            const lengths = getMuzmurLengths(m);
+
+            return (
               <li key={m.id} class="muzmur-row-wrap">
                 <button
                   type="button"
@@ -57,15 +63,22 @@ export function FavoritesView({
                     )}
                   </div>
                   <div class="muzmur-row-meta">
-                    <span class={`length-badge ${m.length}`}>
-                      {m.length === "short" ? t.shortLabel : t.longLabel}
-                    </span>
+                    {versions.length > 1 && (
+                      <span class="version-count-badge">
+                        {t.versionsCount(versions.length)}
+                      </span>
+                    )}
+                    {lengths.map((len) => (
+                      <span key={len} class={`length-badge ${len}`}>
+                        {len === "short" ? t.shortLabel : t.longLabel}
+                      </span>
+                    ))}
                   </div>
                 </button>
                 <button
                   type="button"
                   class="row-heart-btn active"
-                  onClick={() => onToggleFavorite(m.id)}
+                  onClick={() => onToggleFavorite(m)}
                   aria-label={t.favoriteRemove}
                   title={t.favoriteRemove}
                 >
@@ -74,7 +87,8 @@ export function FavoritesView({
                   </svg>
                 </button>
               </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </main>

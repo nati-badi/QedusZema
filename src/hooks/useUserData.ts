@@ -22,7 +22,7 @@ export interface UserDataState {
   ready: boolean;
   favoriteIds: string[];
   isFavorite: (id: string) => boolean;
-  toggleFavorite: (id: string) => void;
+  toggleFavorite: (id: string, relatedIds?: string[]) => void;
   playlists: Playlist[];
   createPlaylist: (name: string, initialMuzmurId?: string) => Playlist | null;
   renamePlaylist: (id: string, name: string) => void;
@@ -75,11 +75,16 @@ export function useUserData(): UserDataState {
     [favoriteIds]
   );
 
-  const toggleFavorite = useCallback((id: string) => {
+  const toggleFavorite = useCallback((id: string, relatedIds?: string[]) => {
     setFavoriteIds((prev) => {
-      if (prev.includes(id)) {
-        void removeFavorite(id);
-        return prev.filter((item) => item !== id);
+      const idsToCheck = relatedIds && relatedIds.length > 0 ? [id, ...relatedIds] : [id];
+      const existing = idsToCheck.filter((x) => prev.includes(x));
+      if (existing.length > 0) {
+        for (const oldId of existing) {
+          void removeFavorite(oldId);
+        }
+        const removeSet = new Set(existing);
+        return prev.filter((item) => !removeSet.has(item));
       } else {
         void putFavorite({ id, addedAt: Date.now() });
         return [id, ...prev];

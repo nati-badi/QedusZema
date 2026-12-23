@@ -9,7 +9,7 @@ interface FullPlayerProps {
   player: PlayerState;
   isOpen: boolean;
   onClose: () => void;
-  onOpenLyrics: (muzmurId: string) => void;
+  onOpenLyrics: (muzmurId: string, versionId: string) => void;
 }
 
 export function FullPlayer({
@@ -30,10 +30,10 @@ export function FullPlayer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen || !player.currentMuzmur) return null;
+  if (!isOpen || !player.currentTrack) return null;
 
   const {
-    currentMuzmur,
+    currentTrack,
     isPlaying,
     isLoading,
     error,
@@ -91,7 +91,7 @@ export function FullPlayer({
             type="button"
             class="sheet-text-btn"
             onClick={() => {
-              onOpenLyrics(currentMuzmur.id);
+              onOpenLyrics(currentTrack.muzmurId, currentTrack.versionId);
               onClose();
             }}
           >
@@ -100,7 +100,10 @@ export function FullPlayer({
         </div>
 
         <div class="full-player-track">
-          <h2 class="full-player-title">{currentMuzmur.title}</h2>
+          <h2 class="full-player-title">{currentTrack.title}</h2>
+          {currentTrack.versionLabel && (
+            <span class="version-badge">{currentTrack.versionLabel}</span>
+          )}
           {seekBadge && (
             <span class="seek-badge" role="status" aria-live="polite">
               {seekBadge}

@@ -1,23 +1,30 @@
 import type { LengthFilter, Muzmur } from "../types";
 import type { Strings } from "../i18n";
+import { getMuzmurLengths, getVersions } from "../utils/muzmur";
+
+export interface MuzmurListItem {
+  muzmur: Muzmur;
+  matchedVersionId?: string;
+  previewLine?: string;
+}
 
 interface MuzmurListProps {
   t: Strings;
-  muzmurs: Muzmur[];
+  items: MuzmurListItem[];
   totalCount: number;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   lengthFilter: LengthFilter;
   onLengthFilterChange: (f: LengthFilter) => void;
-  onSelectMuzmur: (m: Muzmur) => void;
-  isFavorite: (id: string) => boolean;
-  onToggleFavorite: (id: string) => void;
+  onSelectMuzmur: (m: Muzmur, versionId?: string) => void;
+  isFavorite: (m: Muzmur) => boolean;
+  onToggleFavorite: (m: Muzmur) => void;
   profileName: string;
 }
 
 export function MuzmurList({
   t,
-  muzmurs,
+  items,
   totalCount,
   searchQuery,
   onSearchChange,
@@ -94,11 +101,11 @@ export function MuzmurList({
               </button>
             );
           })}
-          <span class="result-count">{t.muzmurCount(muzmurs.length, totalCount)}</span>
+          <span class="result-count">{t.muzmurCount(items.length, totalCount)}</span>
         </div>
       </div>
 
-      {muzmurs.length === 0 ? (
+      {items.length === 0 ? (
         <div class="empty-state">
           <p class="empty-title">{t.noResultsTitle}</p>
           <p class="empty-hint">{t.noResultsHint}</p>
@@ -115,32 +122,42 @@ export function MuzmurList({
         </div>
       ) : (
         <ul class="muzmur-list" role="list">
-          {muzmurs.map((m) => {
-            const fav = isFavorite(m.id);
+          {items.map(({ muzmur: m, matchedVersionId, previewLine }) => {
+            const fav = isFavorite(m);
+            const versions = getVersions(m);
+            const lengths = getMuzmurLengths(m);
+            const preview = previewLine ?? m.refrain[0];
 
             return (
               <li key={m.id} class="muzmur-row-wrap">
                 <button
                   type="button"
                   class="muzmur-row"
-                  onClick={() => onSelectMuzmur(m)}
+                  onClick={() => onSelectMuzmur(m, matchedVersionId)}
                 >
                   <div class="muzmur-row-main">
                     <span class="muzmur-title">{m.title}</span>
-                    {m.refrain[0] && (
-                      <span class="muzmur-preview">{m.refrain[0]}</span>
+                    {preview && (
+                      <span class="muzmur-preview">{preview}</span>
                     )}
                   </div>
                   <div class="muzmur-row-meta">
-                    <span class={`length-badge ${m.length}`}>
-                      {m.length === "short" ? t.shortLabel : t.longLabel}
-                    </span>
+                    {versions.length > 1 && (
+                      <span class="version-count-badge">
+                        {t.versionsCount(versions.length)}
+                      </span>
+                    )}
+                    {lengths.map((len) => (
+                      <span key={len} class={`length-badge ${len}`}>
+                        {len === "short" ? t.shortLabel : t.longLabel}
+                      </span>
+                    ))}
                   </div>
                 </button>
                 <button
                   type="button"
                   class={`row-heart-btn ${fav ? "active" : ""}`}
-                  onClick={() => onToggleFavorite(m.id)}
+                  onClick={() => onToggleFavorite(m)}
                   aria-label={fav ? t.favoriteRemove : t.favoriteAdd}
                   title={fav ? t.favoriteRemove : t.favoriteAdd}
                   aria-pressed={fav}

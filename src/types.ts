@@ -4,6 +4,19 @@ export interface AudioInfo {
   hash: string;
 }
 
+export interface MuzmurVersion {
+  id: string;
+  label: string;
+  title: string;
+  length: "short" | "long";
+  lineCount: number;
+  refrain: string[];
+  verses: string[][];
+  translation: string[] | null;
+  melody?: string | null;
+  audio: AudioInfo | null;
+}
+
 export interface Muzmur {
   id: string;
   title: string;
@@ -12,7 +25,17 @@ export interface Muzmur {
   refrain: string[];
   verses: string[][];
   translation: string[] | null;
+  melody?: string | null;
   audio: AudioInfo | null;
+  versions?: MuzmurVersion[];
+}
+
+export interface PlayerTrack {
+  muzmurId: string;
+  versionId: string;
+  title: string;
+  versionLabel: string | null;
+  audio: AudioInfo;
 }
 
 export interface Catalog {

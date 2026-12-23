@@ -131,6 +131,10 @@ export interface Strings {
   tourInstallTitle: string;
   tourInstallAndroid: string;
   tourInstallIphone: string;
+  // Versions
+  versionsLabel: string;
+  versionsCount: (count: number) => string;
+  melodyLabel: string;
 }
 
 const en: Strings = {
@@ -263,6 +267,9 @@ const en: Strings = {
   tourInstallTitle: "Add to your Home Screen",
   tourInstallAndroid: "Android (Chrome): tap the ⋮ menu at the top right, then choose “Install app” or “Add to Home screen”.",
   tourInstallIphone: "iPhone (Safari): tap the Share button at the bottom, then choose “Add to Home Screen”.",
+  versionsLabel: "Versions",
+  versionsCount: (count) => `${count} versions`,
+  melodyLabel: "Melody",
 };
 
 const am: Strings = {
@@ -395,6 +402,9 @@ const am: Strings = {
   tourInstallTitle: "ወደ መነሻ ገጽ ይጨምሩ",
   tourInstallAndroid: "Android (Chrome)፡ ከላይ በቀኝ ያለውን ⋮ ይንኩ፣ ከዚያ «Install app» ወይም «Add to Home screen» ይምረጡ።",
   tourInstallIphone: "iPhone (Safari)፡ ከታች ያለውን Share ይንኩ፣ ከዚያ «Add to Home Screen» ይምረጡ።",
+  versionsLabel: "ዓይነቶች",
+  versionsCount: (count) => `${count} ዓይነቶች`,
+  melodyLabel: "ዜማ",
 };
 
 export const translations: Record<Language, Strings> = { en, am };
