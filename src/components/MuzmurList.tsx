@@ -390,6 +390,8 @@ export function MuzmurList({
             {visibleItems.map(({ muzmur: m, matchedVersionId }) => {
               const fav = isFavorite(m);
               const versions = getVersions(m);
+              const hasAudio = versions.some((v) => Boolean(v.audio));
+              const versionCount = versions.length;
               const defaultVersion =
                 (matchedVersionId
                   ? versions.find((v) => v.id === matchedVersionId)
@@ -405,6 +407,28 @@ export function MuzmurList({
                     <div class="muzmur-row-main">
                       <span class="muzmur-title">{m.title}</span>
                     </div>
+                    {(versionCount > 1 || hasAudio) && (
+                      <div class="muzmur-row-badges" aria-hidden="true">
+                        {hasAudio && (
+                          <span class="row-badge row-badge-audio" title={t.categoryWithAudio}>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                            </svg>
+                          </span>
+                        )}
+                        {versionCount > 1 && (
+                          <span class="row-badge row-badge-versions" title={t.versionsLabel}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                              <polyline points="2 17 12 22 22 17" />
+                              <polyline points="2 12 12 17 22 12" />
+                            </svg>
+                            <span>{versionCount}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </button>
                   <button
                     type="button"
