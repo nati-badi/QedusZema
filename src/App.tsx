@@ -213,10 +213,11 @@ export function App() {
       const resolved =
         theme === "auto" ? (media.matches ? "dark" : "light") : theme;
       document.documentElement.setAttribute("data-theme", resolved);
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) {
-        meta.setAttribute("content", resolved === "dark" ? "#0B1220" : "#F6FAFD");
-      }
+      document.documentElement.style.colorScheme = resolved;
+      const themeHex = resolved === "dark" ? "#0B1220" : "#F6FAFD";
+      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+        meta.setAttribute("content", themeHex);
+      });
     };
 
     apply();

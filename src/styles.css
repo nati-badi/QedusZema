@@ -15,6 +15,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0B1220;
   --surface: #131E33;
   --surface-subtle: #1B2A46;

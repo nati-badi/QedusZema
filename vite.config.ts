@@ -24,8 +24,8 @@ export default defineConfig({
         start_url: "./",
         scope: "./",
         display: "standalone",
-        theme_color: "#F6FAFD",
-        background_color: "#F6FAFD",
+        theme_color: "#0B1220",
+        background_color: "#0B1220",
         icons: [
           {
             src: "icon.svg",
