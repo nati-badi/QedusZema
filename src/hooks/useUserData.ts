@@ -30,6 +30,11 @@ export interface UserDataState {
   toggleMuzmurInPlaylist: (playlistId: string, muzmurId: string) => void;
   removeMuzmurFromPlaylist: (playlistId: string, muzmurId: string) => void;
   reorderMuzmurInPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
+  remapMuzmurReferences: (
+    fromId: string,
+    toFavoriteId: string,
+    toPlaylistId: string
+  ) => void;
   profileName: string;
   setProfileName: (name: string) => void;
   tourCompleted: boolean;
@@ -211,6 +216,45 @@ export function useUserData(): UserDataState {
     void setMeta(META_TOUR_COMPLETED, false);
   }, []);
 
+  const remapMuzmurReferences = useCallback(
+    (fromId: string, toFavoriteId: string, toPlaylistId: string) => {
+      if (!fromId) return;
+
+      if (fromId !== toFavoriteId) {
+        setFavoriteIds((prev) => {
+          if (!prev.includes(fromId)) return prev;
+          void removeFavorite(fromId);
+          const alreadyHasTarget = prev.includes(toFavoriteId);
+          if (!alreadyHasTarget) {
+            void putFavorite({ id: toFavoriteId, addedAt: Date.now() });
+          }
+          return prev
+            .map((id) => (id === fromId ? toFavoriteId : id))
+            .filter((id, idx, arr) => arr.indexOf(id) === idx);
+        });
+      }
+
+      if (fromId !== toPlaylistId) {
+        setPlaylists((prev) =>
+          prev.map((pl) => {
+            if (!pl.muzmurIds.includes(fromId)) return pl;
+            const nextIds = pl.muzmurIds
+              .map((id) => (id === fromId ? toPlaylistId : id))
+              .filter((id, idx, arr) => arr.indexOf(id) === idx);
+            const updated: Playlist = {
+              ...pl,
+              muzmurIds: nextIds,
+              updatedAt: Date.now(),
+            };
+            void putPlaylist(updated);
+            return updated;
+          })
+        );
+      }
+    },
+    []
+  );
+
   return {
     ready,
     favoriteIds,
@@ -223,6 +267,7 @@ export function useUserData(): UserDataState {
     toggleMuzmurInPlaylist,
     removeMuzmurFromPlaylist,
     reorderMuzmurInPlaylist,
+    remapMuzmurReferences,
     profileName,
     setProfileName,
     tourCompleted,

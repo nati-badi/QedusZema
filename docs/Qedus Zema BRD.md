@@ -18,24 +18,25 @@ Qedus Zema is a simple, offline muzmur book with a built-in player for senbet st
 | User | What they do |
 | --- | --- |
 | Senbet student | Reads, listens, saves favorites and playlists |
-| Publisher (owner) | Adds lyrics and recordings, then publishes |
+| Publisher (owner) | Adds, edits, and deletes lyrics and recordings, then publishes |
 
-**Version 1 includes:** one muzmur list, lyrics with optional translation, audio player, search, long/short filter, favorites, playlists, name-only profile, settings, help and tour, automatic updates.
+**Version 1 includes:** one muzmur list, lyrics with optional translation, audio player, search, long/short filter, favorites, playlists, name-only profile, settings, optional in-app admin, help and tour, automatic updates.
 
 **Not in version 1:** logins, server or database, categories, feast-day suggestions, student submissions, app store release. A native Android APK comes later only if needed.
 
 ## Screens and features
 
-The app has a bottom bar with four tabs: Muzmurs, Favorites, Playlists and Settings. A mini player sits above the bar while audio is loaded.
+The app has a bottom bar with four tabs: Muzmurs, Favorites, Playlists and Settings. Only after admin is unlocked, a new **Add** tab appears in the bottom bar. A mini player sits above the bar while audio is loaded.
 
 | Screen | What it shows and does |
 | --- | --- |
 | Muzmurs (home) | All muzmurs in Amharic alphabet order; search; All / Short / Long filter; favorite and download status on each row |
-| Lyrics | Title, lyrics, translation if any, favorite, add to playlist, text size, player |
+| Lyrics | Title, lyrics, translation if any, favorite, add to playlist, text size, player; Edit and Delete buttons only when admin is unlocked |
 | Player | Full controls, opened from the mini player |
 | Favorites | Saved muzmurs, with play all |
 | Playlists | Create, rename, delete, add, remove, reorder, play all |
-| Settings | Name, language, theme, text size, downloads, help and tour, about |
+| Settings | Name, language, theme, text size, downloads, Admin, help and tour, about |
+| Add (admin only) | Add a new muzmur; shown in the bottom bar only after admin is unlocked |
 | First launch | Ask name (can skip), short tour, how to add to home screen |
 
 **Search**
@@ -67,6 +68,20 @@ The app has a bottom bar with four tabs: Muzmurs, Favorites, Playlists and Setti
 - Language: English (default) or Amharic, for all labels.
 - Theme: Auto (default), Light or Dark.
 - Help explains downloading, offline use, hold-to-seek and adding to home screen. The tour can be replayed.
+
+**Admin (optional, owner only)**
+
+- **Settings > Admin:** Enter a GitHub fine-grained personal access token once, limited to this app's repositories with **Contents: Read and write** permission.
+- **Verification and storage:** Check the token with GitHub before unlocking. Store it only on this phone—never in code, logs, or the repository.
+- **Setup instructions:** Explain step by step in Settings > Admin how to create the fine-grained token on GitHub:
+  1. Open GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+  2. Give it a name and expiration date.
+  3. Under **Repository access**, choose **Only select repositories** and select this app's repositories.
+  4. Under **Permissions → Repository permissions**, set **Contents** to **Read and write**.
+  5. Generate the token, copy it, and paste it into Settings > Admin.
+- **Unlocked controls:** Only after unlocking, show a new **Add** tab in the bottom bar, and **Edit** and **Delete** buttons inside each muzmur.
+- **Remove admin key:** Provide a **Remove admin key** button that deletes the stored token from the phone and immediately hides all admin controls.
+- **Students:** Students must see no admin controls (no Add tab and no Edit or Delete buttons).
 
 ## Lyrics, audio, publishing and offline
 

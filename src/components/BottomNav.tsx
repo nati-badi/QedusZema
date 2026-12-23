@@ -44,6 +44,17 @@ export function BottomNav({ t, activeTab, onSelectTab }: BottomNavProps) {
       ),
     },
     {
+      id: "add",
+      label: t.tabAdd,
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="8" x2="12" y2="16" />
+          <line x1="8" y1="12" x2="16" y2="12" />
+        </svg>
+      ),
+    },
+    {
       id: "settings",
       label: t.tabSettings,
       icon: (

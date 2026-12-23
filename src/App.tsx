@@ -4,6 +4,7 @@ import type {
   Language,
   LengthFilter,
   Muzmur,
+  MuzmurDraft,
   MuzmurVersion,
   PlayerTrack,
   TabId,
@@ -27,6 +28,8 @@ import {
   requestPersistentStorage,
   saveCachedCatalog,
 } from "./utils/db";
+import { createBlankDraft, muzmurToDraft } from "./utils/autoFormat";
+import { applyLocalVersionMoves } from "./utils/versionMove";
 import { TopBar } from "./components/TopBar";
 import { BottomNav } from "./components/BottomNav";
 import { MuzmurList, type MuzmurListItem } from "./components/MuzmurList";
@@ -34,6 +37,9 @@ import { LyricsView } from "./components/LyricsView";
 import { FavoritesView } from "./components/FavoritesView";
 import { PlaylistsView } from "./components/PlaylistsView";
 import { SettingsView } from "./components/SettingsView";
+import { AddView } from "./components/AddView";
+import { MuzmurEditor } from "./components/MuzmurEditor";
+import { MoveVersionSheet } from "./components/MoveVersionSheet";
 import {
   AddToPlaylistSheet,
   type PlaylistSheetTarget,
@@ -44,6 +50,7 @@ import { FullPlayer } from "./components/FullPlayer";
 import { usePlayer } from "./hooks/usePlayer";
 import { useDownloads } from "./hooks/useDownloads";
 import { useUserData } from "./hooks/useUserData";
+import { useDrafts } from "./hooks/useDrafts";
 
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
@@ -112,7 +119,7 @@ export function App() {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
 
-  const [muzmurs, setMuzmurs] = useState<Muzmur[]>([]);
+  const [rawMuzmurs, setRawMuzmurs] = useState<Muzmur[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -125,8 +132,25 @@ export function App() {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playlistSheetTarget, setPlaylistSheetTarget] =
     useState<PlaylistSheetTarget | null>(null);
+  const [editingDraft, setEditingDraft] = useState<MuzmurDraft | null>(null);
+  const [moveSheetState, setMoveSheetState] = useState<{
+    open: boolean;
+    sourceId?: string | null;
+    targetId?: string | null;
+  }>({ open: false });
+  const [moveNotice, setMoveNotice] = useState<string | null>(null);
 
   const t = translations[language];
+  const draftsState = useDrafts();
+
+  const muzmurs = useMemo(
+    () =>
+      sortMuzmursAmharic(
+        applyLocalVersionMoves(rawMuzmurs, draftsState.localMoves)
+      ),
+    [rawMuzmurs, draftsState.localMoves]
+  );
+
   const player = usePlayer(muzmurs, t.appName);
   const downloads = useDownloads(muzmurs, isOnline);
   const userData = useUserData();
@@ -223,7 +247,7 @@ export function App() {
       setError(false);
       const cached = await getCachedCatalog();
       if (cached && Array.isArray(cached.muzmurs) && cached.muzmurs.length > 0) {
-        setMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(cached.muzmurs)));
+        setRawMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(cached.muzmurs)));
         setLoading(false);
         hasCached = true;
       }
@@ -235,7 +259,7 @@ export function App() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Catalog = await res.json();
-      setMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(data.muzmurs ?? [])));
+      setRawMuzmurs(sortMuzmursAmharic(normalizeCatalogMuzmurs(data.muzmurs ?? [])));
       setError(false);
       void saveCachedCatalog(data);
     } catch {
@@ -421,10 +445,71 @@ export function App() {
 
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
+    setEditingDraft(null);
     if (selectedRoute) {
       closeMuzmur();
     }
     window.scrollTo({ top: 0 });
+  };
+
+  const openEditorForMuzmur = (m: Muzmur) => {
+    const existing = draftsState.drafts.find(
+      (d) => d.kind === "edit" && d.sourceMuzmurId === m.id
+    );
+    setEditingDraft(existing ?? muzmurToDraft(m));
+    window.scrollTo({ top: 0 });
+  };
+
+  const openNewDraftEditor = () => {
+    setEditingDraft(createBlankDraft());
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleConfirmMoveVersion = async (
+    source: Muzmur,
+    target: Muzmur,
+    versionLabel: string
+  ) => {
+    const sourceVersions = getVersions(source);
+    const { draft } = await draftsState.moveMuzmurAsVersion(
+      source,
+      target,
+      versionLabel
+    );
+
+    // If source had a group ID separate from its version IDs, remap any direct references
+    const versionIds = new Set(sourceVersions.map((v) => v.id));
+    if (!versionIds.has(source.id)) {
+      userData.remapMuzmurReferences(
+        source.id,
+        target.id,
+        sourceVersions[0]?.id ?? target.id
+      );
+    }
+
+    // If the user was editing either the source or target, update editor to the merged target draft
+    if (
+      editingDraft &&
+      (editingDraft.sourceMuzmurId === target.id ||
+        editingDraft.sourceMuzmurId === source.id)
+    ) {
+      setEditingDraft(draft);
+    }
+
+    setMoveNotice(t.moveSuccessBanner(source.title, target.title));
+    window.setTimeout(() => {
+      setMoveNotice((prev) =>
+        prev === t.moveSuccessBanner(source.title, target.title) ? null : prev
+      );
+    }, 5000);
+  };
+
+  const handleTopBack = () => {
+    if (editingDraft) {
+      setEditingDraft(null);
+      return;
+    }
+    closeMuzmur();
   };
 
   return (
@@ -435,13 +520,19 @@ export function App() {
         onLanguageChange={setLanguage}
         theme={theme}
         onThemeChange={setTheme}
-        showBack={Boolean(resolvedSelection)}
-        onBack={closeMuzmur}
+        showBack={Boolean(editingDraft || resolvedSelection)}
+        onBack={handleTopBack}
       />
 
       {!isOnline && (
         <div class="offline-banner" role="status">
           {t.offlineBanner}
+        </div>
+      )}
+
+      {moveNotice && (
+        <div class="success-banner" role="status">
+          {moveNotice}
         </div>
       )}
 
@@ -458,6 +549,29 @@ export function App() {
             </button>
           </div>
         </main>
+      ) : editingDraft ? (
+        <MuzmurEditor
+          t={t}
+          initialDraft={editingDraft}
+          fontSize={fontSize}
+          onFontSizeChange={setFontSize}
+          onSaveDraft={draftsState.saveDraft}
+          onSaveAudioBlob={draftsState.saveDraftAudioBlob}
+          onRemoveAudioBlob={draftsState.removeDraftAudioBlob}
+          onLoadAudioBlob={draftsState.loadDraftAudioBlob}
+          onClose={() => {
+            setEditingDraft(null);
+            setActiveTab("add");
+            if (selectedRoute) closeMuzmur();
+          }}
+          onOpenMoveSheet={(opts) =>
+            setMoveSheetState({
+              open: true,
+              sourceId: opts.sourceId ?? null,
+              targetId: opts.targetId ?? null,
+            })
+          }
+        />
       ) : resolvedSelection ? (
         <LyricsView
           t={t}
@@ -474,6 +588,23 @@ export function App() {
           onOpenAddToPlaylist={(muzmur, version) =>
             setPlaylistSheetTarget({ muzmur, version })
           }
+          onEdit={() => openEditorForMuzmur(resolvedSelection.muzmur)}
+        />
+      ) : activeTab === "add" ? (
+        <AddView
+          t={t}
+          drafts={draftsState.drafts}
+          localMoves={draftsState.localMoves}
+          muzmurs={muzmurs}
+          onCreateNewDraft={openNewDraftEditor}
+          onOpenDraft={(d) => {
+            setEditingDraft(d);
+            window.scrollTo({ top: 0 });
+          }}
+          onDeleteDraft={(id) => void draftsState.deleteDraft(id)}
+          onOpenMoveSheet={() => setMoveSheetState({ open: true })}
+          onUndoMove={(id) => void draftsState.undoVersionMove(id)}
+          onOpenMuzmur={(m) => openMuzmur(m)}
         />
       ) : activeTab === "favorites" ? (
         <FavoritesView
@@ -557,6 +688,16 @@ export function App() {
         onClose={() => setPlaylistSheetTarget(null)}
         onToggleInPlaylist={userData.toggleMuzmurInPlaylist}
         onCreatePlaylist={userData.createPlaylist}
+      />
+
+      <MoveVersionSheet
+        t={t}
+        isOpen={moveSheetState.open}
+        muzmurs={muzmurs}
+        initialSourceId={moveSheetState.sourceId}
+        initialTargetId={moveSheetState.targetId}
+        onClose={() => setMoveSheetState({ open: false })}
+        onConfirmMove={handleConfirmMoveVersion}
       />
 
       {userData.ready && !userData.tourCompleted && (

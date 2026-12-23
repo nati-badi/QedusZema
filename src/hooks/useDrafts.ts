@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useState } from "preact/hooks";
+import type { LocalVersionMove, Muzmur, MuzmurDraft } from "../types";
+import {
+  deleteAllDraftAudioForDraft,
+  deleteDraftAudio,
+  deleteDraftRecord,
+  getAllDrafts,
+  getDraftAudio,
+  getMeta,
+  makeDraftAudioKey,
+  putDraft,
+  putDraftAudio,
+  setMeta,
+} from "../utils/db";
+import { defaultVersionLabel, getVersions } from "../utils/muzmur";
+import { muzmurToDraft, muzmurVersionToDraftVersion } from "../utils/autoFormat";
+
+const META_LOCAL_VERSION_MOVES = "localVersionMoves";
+
+export interface DraftsState {
+  ready: boolean;
+  drafts: MuzmurDraft[];
+  localMoves: LocalVersionMove[];
+  saveDraft: (draft: MuzmurDraft) => Promise<void>;
+  deleteDraft: (draftId: string) => Promise<void>;
+  saveDraftAudioBlob: (
+    draftId: string,
+    versionId: string,
+    blob: Blob,
+    name: string,
+    mimeType: string
+  ) => Promise<void>;
+  removeDraftAudioBlob: (draftId: string, versionId: string) => Promise<void>;
+  loadDraftAudioBlob: (draftId: string, versionId: string) => Promise<Blob | null>;
+  moveMuzmurAsVersion: (
+    source: Muzmur,
+    target: Muzmur,
+    versionLabel: string
+  ) => Promise<{ move: LocalVersionMove; draft: MuzmurDraft }>;
+  undoVersionMove: (moveId: string) => Promise<void>;
+}
+
+export function useDrafts(): DraftsState {
+  const [ready, setReady] = useState(false);
+  const [drafts, setDrafts] = useState<MuzmurDraft[]>([]);
+  const [localMoves, setLocalMoves] = useState<LocalVersionMove[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [savedDrafts, savedMoves] = await Promise.all([
+        getAllDrafts(),
+        getMeta<LocalVersionMove[]>(META_LOCAL_VERSION_MOVES),
+      ]);
+      if (cancelled) return;
+      savedDrafts.sort((a, b) => b.updatedAt - a.updatedAt);
+      setDrafts(savedDrafts);
+      setLocalMoves(Array.isArray(savedMoves) ? savedMoves : []);
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const saveDraft = useCallback(async (draft: MuzmurDraft) => {
+    const stamped: MuzmurDraft = {
+      ...draft,
+      updatedAt: Date.now(),
+    };
+    await putDraft(stamped);
+    setDrafts((prev) => {
+      const without = prev.filter((d) => d.id !== stamped.id);
+      return [stamped, ...without];
+    });
+  }, []);
+
+  const deleteDraft = useCallback(async (draftId: string) => {
+    await Promise.all([
+      deleteDraftRecord(draftId),
+      deleteAllDraftAudioForDraft(draftId),
+    ]);
+    setDrafts((prev) => prev.filter((d) => d.id !== draftId));
+  }, []);
+
+  const saveDraftAudioBlob = useCallback(
+    async (
+      draftId: string,
+      versionId: string,
+      blob: Blob,
+      name: string,
+      mimeType: string
+    ) => {
+      await putDraftAudio({
+        key: makeDraftAudioKey(draftId, versionId),
+        draftId,
+        versionId,
+        blob,
+        name,
+        mimeType: mimeType || blob.type || "audio/mp4",
+        size: blob.size,
+        updatedAt: Date.now(),
+      });
+    },
+    []
+  );
+
+  const removeDraftAudioBlob = useCallback(
+    async (draftId: string, versionId: string) => {
+      await deleteDraftAudio(draftId, versionId);
+    },
+    []
+  );
+
+  const loadDraftAudioBlob = useCallback(
+    async (draftId: string, versionId: string): Promise<Blob | null> => {
+      const rec = await getDraftAudio(draftId, versionId);
+      return rec?.blob ?? null;
+    },
+    []
+  );
+
+  const moveMuzmurAsVersion = useCallback(
+    async (
+      source: Muzmur,
+      target: Muzmur,
+      versionLabel: string
+    ): Promise<{ move: LocalVersionMove; draft: MuzmurDraft }> => {
+      const sourceVersions = getVersions(source);
+      const targetVersions = getVersions(target);
+      const cleanedLabel =
+        versionLabel.trim() || defaultVersionLabel(targetVersions.length);
+
+      const move: LocalVersionMove = {
+        id: `move_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        sourceMuzmurId: source.id,
+        sourceTitle: source.title,
+        targetMuzmurId: target.id,
+        targetTitle: target.title,
+        versionLabel: cleanedLabel,
+        movedVersionIds: sourceVersions.map((v) => v.id),
+        createdAt: Date.now(),
+      };
+
+      setLocalMoves((prev) => {
+        const next = [...prev, move];
+        void setMeta(META_LOCAL_VERSION_MOVES, next);
+        return next;
+      });
+
+      // Also create or update a local draft for the target muzmur so it appears in Drafts
+      const existingDraft = drafts.find(
+        (d) => d.kind === "edit" && d.sourceMuzmurId === target.id
+      );
+      const baseDraft = existingDraft ? { ...existingDraft } : muzmurToDraft(target);
+      const existingIds = new Set(baseDraft.versions.map((v) => v.id));
+
+      const appendedDraftVersions = sourceVersions
+        .filter((sv) => !existingIds.has(sv.id))
+        .map((sv, idx) => {
+          const dv = muzmurVersionToDraftVersion(
+            sv,
+            baseDraft.versions.length + idx,
+            target.title
+          );
+          return {
+            ...dv,
+            label:
+              sourceVersions.length === 1
+                ? cleanedLabel
+                : `${cleanedLabel} (${dv.label})`,
+          };
+        });
+
+      const mergedFromIds = Array.from(
+        new Set([...(baseDraft.mergedFromIds ?? []), source.id])
+      );
+
+      const updatedDraft: MuzmurDraft = {
+        ...baseDraft,
+        mergedFromIds,
+        versions: [...baseDraft.versions, ...appendedDraftVersions],
+        updatedAt: Date.now(),
+      };
+
+      await saveDraft(updatedDraft);
+      return { move, draft: updatedDraft };
+    },
+    [drafts, saveDraft]
+  );
+
+  const undoVersionMove = useCallback(async (moveId: string) => {
+    setLocalMoves((prev) => {
+      const next = prev.filter((m) => m.id !== moveId);
+      void setMeta(META_LOCAL_VERSION_MOVES, next);
+      return next;
+    });
+  }, []);
+
+  return {
+    ready,
+    drafts,
+    localMoves,
+    saveDraft,
+    deleteDraft,
+    saveDraftAudioBlob,
+    removeDraftAudioBlob,
+    loadDraftAudioBlob,
+    moveMuzmurAsVersion,
+    undoVersionMove,
+  };
+}

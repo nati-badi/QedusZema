@@ -1,0 +1,1016 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { DraftVersion, Muzmur, MuzmurDraft, MuzmurVersion } from "../types";
+import type { Strings } from "../i18n";
+import {
+  computeDraftVersionStats,
+  createEmptyDraftVersion,
+  draftToMuzmur,
+  isDraftMeaningful,
+  lightAutoFormatVersion,
+  type AutoFormatSummary,
+} from "../utils/autoFormat";
+import { formatBytes, resolveAudioAbsoluteUrl } from "../utils/db";
+import { defaultVersionLabel } from "../utils/muzmur";
+import { LyricsView } from "./LyricsView";
+
+interface MuzmurEditorProps {
+  t: Strings;
+  initialDraft: MuzmurDraft;
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
+  onSaveDraft: (draft: MuzmurDraft) => Promise<void>;
+  onSaveAudioBlob: (
+    draftId: string,
+    versionId: string,
+    blob: Blob,
+    name: string,
+    mimeType: string
+  ) => Promise<void>;
+  onRemoveAudioBlob: (draftId: string, versionId: string) => Promise<void>;
+  onLoadAudioBlob: (draftId: string, versionId: string) => Promise<Blob | null>;
+  onClose: () => void;
+  onOpenMoveSheet?: (opts: { sourceId?: string; targetId?: string }) => void;
+}
+
+interface FormatFeedback {
+  versionId: string;
+  changed: boolean;
+  summary: AutoFormatSummary;
+  previousVersion: DraftVersion;
+}
+
+export function MuzmurEditor({
+  t,
+  initialDraft,
+  fontSize,
+  onFontSizeChange,
+  onSaveDraft,
+  onSaveAudioBlob,
+  onRemoveAudioBlob,
+  onLoadAudioBlob,
+  onClose,
+  onOpenMoveSheet,
+}: MuzmurEditorProps) {
+  const [draft, setDraft] = useState<MuzmurDraft>(initialDraft);
+  const [activeVersionId, setActiveVersionId] = useState<string>(
+    initialDraft.versions[0]?.id ?? ""
+  );
+  const [previewMode, setPreviewMode] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [formatFeedback, setFormatFeedback] = useState<FormatFeedback | null>(null);
+
+  // Local audio object URLs keyed by versionId
+  const [localAudioUrls, setLocalAudioUrls] = useState<Record<string, string>>({});
+  const audioUrlsRef = useRef<Record<string, string>>({});
+
+  // Microphone recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+
+  // Preview audio player state (so Play button inside LyricsView preview works!)
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [previewPlayingVersionId, setPreviewPlayingVersionId] = useState<string | null>(null);
+  const [previewIsPlaying, setPreviewIsPlaying] = useState(false);
+  const [previewFavorite, setPreviewFavorite] = useState(false);
+
+  // Element refs for manual focus buttons
+  const refrainRef = useRef<HTMLTextAreaElement | null>(null);
+  const translationRef = useRef<HTMLTextAreaElement | null>(null);
+  const verseRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sync if user opens a different draft
+  useEffect(() => {
+    setDraft(initialDraft);
+    setActiveVersionId(initialDraft.versions[0]?.id ?? "");
+    setPreviewMode(false);
+    setFormatFeedback(null);
+    setSaveStatus("idle");
+  }, [initialDraft.id]);
+
+  // Load any saved local audio blobs for this draft's versions
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const nextUrls: Record<string, string> = {};
+      for (const v of initialDraft.versions) {
+        if (v.audio?.source === "local") {
+          const blob = await onLoadAudioBlob(initialDraft.id, v.id);
+          if (blob && !cancelled) {
+            nextUrls[v.id] = URL.createObjectURL(blob);
+          }
+        }
+      }
+      if (!cancelled) {
+        // Revoke previous
+        for (const url of Object.values(audioUrlsRef.current)) {
+          URL.revokeObjectURL(url);
+        }
+        audioUrlsRef.current = nextUrls;
+        setLocalAudioUrls(nextUrls);
+      } else {
+        for (const url of Object.values(nextUrls)) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialDraft.id, onLoadAudioBlob]);
+
+  // Cleanup object URLs & recorder on unmount
+  useEffect(() => {
+    return () => {
+      for (const url of Object.values(audioUrlsRef.current)) {
+        URL.revokeObjectURL(url);
+      }
+      if (recordTimerRef.current !== null) {
+        window.clearInterval(recordTimerRef.current);
+      }
+      mediaStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+      }
+    };
+  }, []);
+
+  // Auto-save draft on phone only (debounced)
+  const isFirstRenderRef = useRef(true);
+  const latestDraftRef = useRef(draft);
+  latestDraftRef.current = draft;
+
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (!isDraftMeaningful(draft)) return;
+
+    setSaveStatus("saving");
+    const timer = window.setTimeout(() => {
+      void onSaveDraft(latestDraftRef.current).then(() => {
+        setSaveStatus("saved");
+      });
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [draft, onSaveDraft]);
+
+  // Ensure activeVersionId always points to a valid version
+  const activeVersionIndex = useMemo(() => {
+    const idx = draft.versions.findIndex((v) => v.id === activeVersionId);
+    return idx >= 0 ? idx : 0;
+  }, [draft.versions, activeVersionId]);
+
+  const activeVersion = draft.versions[activeVersionIndex] ?? draft.versions[0];
+
+  const updateActiveVersion = (updater: (v: DraftVersion) => DraftVersion) => {
+    setDraft((prev) => {
+      const nextVersions = prev.versions.map((v, i) =>
+        i === activeVersionIndex ? updater(v) : v
+      );
+      return { ...prev, versions: nextVersions };
+    });
+  };
+
+  // Manual buttons
+  const handleManualRefrain = () => {
+    setPreviewMode(false);
+    window.requestAnimationFrame(() => {
+      refrainRef.current?.focus();
+      refrainRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
+  const handleManualAddVerse = () => {
+    setPreviewMode(false);
+    const nextIdx = activeVersion.verses.length;
+    updateActiveVersion((v) => ({
+      ...v,
+      verses: [...v.verses, ""],
+    }));
+    window.requestAnimationFrame(() => {
+      const el = verseRefs.current[nextIdx];
+      el?.focus();
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
+  const handleManualTranslation = () => {
+    setPreviewMode(false);
+    if (activeVersion.translationText === null) {
+      updateActiveVersion((v) => ({ ...v, translationText: "" }));
+    }
+    window.requestAnimationFrame(() => {
+      translationRef.current?.focus();
+      translationRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
+  const handleManualAddVersion = () => {
+    setPreviewMode(false);
+    const newVer = createEmptyDraftVersion(draft.versions.length);
+    setDraft((prev) => ({
+      ...prev,
+      versions: [...prev.versions, newVer],
+    }));
+    setActiveVersionId(newVer.id);
+    setFormatFeedback(null);
+  };
+
+  const handleRemoveVersion = (versionId: string) => {
+    if (draft.versions.length <= 1) return;
+    const target = draft.versions.find((v) => v.id === versionId);
+    if (!target) return;
+    if (!window.confirm(t.confirmRemoveVersion(target.label || defaultVersionLabel(0)))) {
+      return;
+    }
+    void onRemoveAudioBlob(draft.id, versionId);
+    if (audioUrlsRef.current[versionId]) {
+      URL.revokeObjectURL(audioUrlsRef.current[versionId]);
+      const copy = { ...audioUrlsRef.current };
+      delete copy[versionId];
+      audioUrlsRef.current = copy;
+      setLocalAudioUrls(copy);
+    }
+    setDraft((prev) => {
+      const remaining = prev.versions.filter((v) => v.id !== versionId);
+      setActiveVersionId(remaining[0]?.id ?? "");
+      return { ...prev, versions: remaining };
+    });
+    setFormatFeedback(null);
+  };
+
+  // Light auto format + undo
+  const handleLightAutoFormat = () => {
+    const previousSnapshot: DraftVersion = {
+      ...activeVersion,
+      verses: [...activeVersion.verses],
+    };
+    const result = lightAutoFormatVersion(activeVersion);
+    if (result.changed) {
+      updateActiveVersion(() => result.formatted);
+    }
+    setFormatFeedback({
+      versionId: activeVersion.id,
+      changed: result.changed,
+      summary: result.summary,
+      previousVersion: previousSnapshot,
+    });
+  };
+
+  const handleUndoAutoFormat = () => {
+    if (!formatFeedback) return;
+    const { versionId, previousVersion } = formatFeedback;
+    setDraft((prev) => ({
+      ...prev,
+      versions: prev.versions.map((v) => (v.id === versionId ? previousVersion : v)),
+    }));
+    setFormatFeedback(null);
+  };
+
+  // Recording from phone: attach file or recorded blob
+  const attachAudioBlob = async (blob: Blob, name: string, mimeType: string) => {
+    const versionId = activeVersion.id;
+    await onSaveAudioBlob(draft.id, versionId, blob, name, mimeType);
+    const url = URL.createObjectURL(blob);
+    if (audioUrlsRef.current[versionId]) {
+      URL.revokeObjectURL(audioUrlsRef.current[versionId]);
+    }
+    const nextMap = { ...audioUrlsRef.current, [versionId]: url };
+    audioUrlsRef.current = nextMap;
+    setLocalAudioUrls(nextMap);
+
+    updateActiveVersion((v) => ({
+      ...v,
+      audio: {
+        source: "local",
+        name,
+        mimeType: mimeType || blob.type || "audio/mp4",
+        size: blob.size,
+      },
+    }));
+  };
+
+  const handleFileChange = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    setRecordingError(null);
+    await attachAudioBlob(file, file.name, file.type || "audio/mp4");
+    input.value = "";
+  };
+
+  const stopMicRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    setIsRecording(false);
+  };
+
+  const startMicRecording = async () => {
+    setRecordingError(null);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setRecordingError(t.micUnsupportedError);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : "";
+
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      recordedChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
+        }
+      };
+      recorder.onstop = () => {
+        const finalType = recorder.mimeType || mimeType || "audio/webm";
+        const ext = finalType.includes("mp4")
+          ? "m4a"
+          : finalType.includes("ogg")
+            ? "ogg"
+            : "webm";
+        const blob = new Blob(recordedChunksRef.current, { type: finalType });
+        stream.getTracks().forEach((tr) => tr.stop());
+        mediaStreamRef.current = null;
+        if (blob.size > 0) {
+          const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "-");
+          void attachAudioBlob(blob, `recording-${stamp}.${ext}`, finalType);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingSeconds(0);
+      setIsRecording(true);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
+    } catch {
+      setRecordingError(t.micPermissionError);
+    }
+  };
+
+  const handleRemoveRecording = async () => {
+    const versionId = activeVersion.id;
+    await onRemoveAudioBlob(draft.id, versionId);
+    if (audioUrlsRef.current[versionId]) {
+      URL.revokeObjectURL(audioUrlsRef.current[versionId]);
+      const copy = { ...audioUrlsRef.current };
+      delete copy[versionId];
+      audioUrlsRef.current = copy;
+      setLocalAudioUrls(copy);
+    }
+    updateActiveVersion((v) => ({ ...v, audio: null }));
+  };
+
+  // Preview mode: build exact Muzmur for LyricsView
+  const previewMuzmur: Muzmur = useMemo(
+    () => draftToMuzmur(draft, localAudioUrls),
+    [draft, localAudioUrls]
+  );
+
+  const handlePreviewPlay = (_m: Muzmur, version: MuzmurVersion) => {
+    if (!version.audio) return;
+    if (!previewAudioRef.current) {
+      previewAudioRef.current = new Audio();
+      previewAudioRef.current.addEventListener("ended", () => {
+        setPreviewIsPlaying(false);
+      });
+      previewAudioRef.current.addEventListener("pause", () => {
+        setPreviewIsPlaying(false);
+      });
+      previewAudioRef.current.addEventListener("play", () => {
+        setPreviewIsPlaying(true);
+      });
+    }
+    const audioEl = previewAudioRef.current;
+    const src = version.audio.url.startsWith("blob:")
+      ? version.audio.url
+      : resolveAudioAbsoluteUrl(version.audio.url);
+
+    if (previewPlayingVersionId === version.id && previewIsPlaying) {
+      audioEl.pause();
+      return;
+    }
+
+    if (audioEl.src !== src) {
+      audioEl.src = src;
+    }
+    setPreviewPlayingVersionId(version.id);
+    void audioEl.play().catch(() => {
+      setPreviewIsPlaying(false);
+    });
+  };
+
+  // Stop preview audio when leaving preview
+  useEffect(() => {
+    if (!previewMode && previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setPreviewIsPlaying(false);
+    }
+  }, [previewMode]);
+
+  const handleClose = async () => {
+    if (isRecording) stopMicRecording();
+    if (isDraftMeaningful(latestDraftRef.current)) {
+      await onSaveDraft(latestDraftRef.current);
+    }
+    onClose();
+  };
+
+  const activeAudioPreviewUrl = useMemo(() => {
+    if (!activeVersion.audio) return null;
+    if (activeVersion.audio.source === "local") {
+      return localAudioUrls[activeVersion.id] ?? null;
+    }
+    if (activeVersion.audio.existingAudio) {
+      return resolveAudioAbsoluteUrl(activeVersion.audio.existingAudio.url);
+    }
+    return null;
+  }, [activeVersion, localAudioUrls]);
+
+  const stats = computeDraftVersionStats(activeVersion);
+  const autoLengthText = t.lengthAuto(
+    stats.lineCount <= 4 ? t.shortLabel : t.longLabel,
+    stats.lineCount
+  );
+
+  // ===== STUDENT PREVIEW MODE =====
+  if (previewMode) {
+    return (
+      <div class="editor-preview-wrapper">
+        <div class="editor-preview-bar" role="status">
+          <span class="editor-preview-banner-text">{t.previewBanner}</span>
+          <button
+            type="button"
+            class="primary-btn compact"
+            onClick={() => setPreviewMode(false)}
+          >
+            {t.backToEditor}
+          </button>
+        </div>
+
+        <LyricsView
+          t={t}
+          muzmur={previewMuzmur}
+          activeVersionId={activeVersion.id}
+          onSelectVersion={(vid) => setActiveVersionId(vid)}
+          fontSize={fontSize}
+          onFontSizeChange={onFontSizeChange}
+          currentPlayingVersionId={previewPlayingVersionId}
+          isPlaying={previewIsPlaying}
+          onPlayVersion={handlePreviewPlay}
+          isFavorite={previewFavorite}
+          onToggleFavorite={() => setPreviewFavorite((f) => !f)}
+          onOpenAddToPlaylist={() => {}}
+        />
+      </div>
+    );
+  }
+
+  // ===== EDITOR MODE =====
+  return (
+    <main class="page-container editor-page">
+      <div class="editor-header">
+        <div>
+          <h2 class="section-title">
+            {draft.kind === "edit" ? t.editorEditTitle : t.editorNewTitle}
+          </h2>
+          <p class="editor-save-status" role="status" aria-live="polite">
+            {saveStatus === "saving"
+              ? t.draftSaving
+              : saveStatus === "saved" || isDraftMeaningful(draft)
+                ? t.draftSavedOnPhone
+                : t.addLocalOnlyNote}
+          </p>
+        </div>
+
+        <div class="editor-header-actions">
+          <button
+            type="button"
+            class="secondary-btn compact"
+            onClick={() => setPreviewMode(true)}
+          >
+            {t.previewAsStudent}
+          </button>
+          <button
+            type="button"
+            class="primary-btn compact"
+            onClick={() => void handleClose()}
+          >
+            {t.done}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Title */}
+      <section class="editor-card">
+        <label class="field-label" for="editor-title-input">
+          {t.fieldTitleLabel}
+        </label>
+        <input
+          id="editor-title-input"
+          type="text"
+          class="text-input"
+          value={draft.title}
+          onInput={(e) => {
+            const val = e.currentTarget.value;
+            setDraft((prev) => ({ ...prev, title: val }));
+          }}
+          placeholder={t.fieldTitlePlaceholder}
+        />
+      </section>
+
+      {/* Version tabs (when 2+ versions) */}
+      {draft.versions.length > 1 && (
+        <section class="editor-versions-bar" aria-label={t.versionsLabel}>
+          <div class="version-tabs" role="tablist">
+            {draft.versions.map((v, idx) => {
+              const selected = v.id === activeVersion.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  class={`version-tab ${selected ? "active" : ""}`}
+                  onClick={() => {
+                    setActiveVersionId(v.id);
+                    setFormatFeedback(null);
+                  }}
+                >
+                  {v.label.trim() || defaultVersionLabel(idx)}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Manual buttons + Light auto format */}
+      <section class="editor-toolbar" aria-label="Editor tools">
+        <div class="editor-manual-buttons">
+          <button
+            type="button"
+            class="editor-tool-btn"
+            onClick={handleManualRefrain}
+          >
+            {t.manualRefrain}
+          </button>
+          <button
+            type="button"
+            class="editor-tool-btn"
+            onClick={handleManualAddVerse}
+          >
+            + {t.manualVerse}
+          </button>
+          <button
+            type="button"
+            class={`editor-tool-btn ${activeVersion.translationText !== null ? "active" : ""}`}
+            onClick={handleManualTranslation}
+          >
+            {t.manualTranslation}
+          </button>
+          <button
+            type="button"
+            class="editor-tool-btn"
+            onClick={handleManualAddVersion}
+          >
+            + {t.manualAddVersion}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="editor-format-btn"
+          onClick={handleLightAutoFormat}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z" />
+          </svg>
+          <span>{t.lightAutoFormat}</span>
+        </button>
+      </section>
+
+      {/* Auto-format result & undo banner */}
+      {formatFeedback && formatFeedback.versionId === activeVersion.id && (
+        <section class="autoformat-banner" role="status" aria-live="polite">
+          <div class="autoformat-banner-body">
+            <strong class="autoformat-title">
+              {formatFeedback.changed
+                ? t.autoFormatDoneTitle
+                : t.autoFormatNoChanges}
+            </strong>
+            {formatFeedback.changed && (
+              <ul class="autoformat-summary-list">
+                {formatFeedback.summary.trimmedSpacesOrLines > 0 && (
+                  <li>
+                    {t.autoFormatTrimmed(formatFeedback.summary.trimmedSpacesOrLines)}
+                  </li>
+                )}
+                {formatFeedback.summary.repeatMarksTidied > 0 && (
+                  <li>
+                    {t.autoFormatRepeats(formatFeedback.summary.repeatMarksTidied)}
+                  </li>
+                )}
+                {formatFeedback.summary.azDetected > 0 && (
+                  <li>{t.autoFormatAz(formatFeedback.summary.azDetected)}</li>
+                )}
+                {formatFeedback.summary.translationDetected && (
+                  <li>{t.autoFormatTranslation}</li>
+                )}
+              </ul>
+            )}
+          </div>
+          <div class="autoformat-banner-actions">
+            {formatFeedback.changed && (
+              <button
+                type="button"
+                class="primary-btn compact"
+                onClick={handleUndoAutoFormat}
+              >
+                {t.undo}
+              </button>
+            )}
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => setFormatFeedback(null)}
+            >
+              {t.dismiss}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Version metadata (shown prominently when 2+ versions, or compact optional fields) */}
+      <section class="editor-card">
+        {draft.versions.length > 1 && (
+          <div class="editor-grid-two">
+            <div class="form-field">
+              <label class="field-label" for="editor-version-label">
+                {t.fieldVersionLabel}
+              </label>
+              <input
+                id="editor-version-label"
+                type="text"
+                class="text-input"
+                value={activeVersion.label}
+                onInput={(e) => {
+                  const val = e.currentTarget.value;
+                  updateActiveVersion((v) => ({ ...v, label: val }));
+                }}
+                placeholder={t.fieldVersionLabelPlaceholder}
+              />
+            </div>
+
+            <div class="form-field">
+              <label class="field-label" for="editor-version-title">
+                {t.fieldVersionTitleLabel}{" "}
+                <span class="optional-tag">({t.optionalTag})</span>
+              </label>
+              <input
+                id="editor-version-title"
+                type="text"
+                class="text-input"
+                value={activeVersion.title}
+                onInput={(e) => {
+                  const val = e.currentTarget.value;
+                  updateActiveVersion((v) => ({ ...v, title: val }));
+                }}
+                placeholder={t.fieldVersionTitlePlaceholder}
+              />
+            </div>
+          </div>
+        )}
+
+        <div class="editor-grid-two">
+          <div class="form-field">
+            <label class="field-label" for="editor-melody-input">
+              {t.fieldMelodyLabel}{" "}
+              <span class="optional-tag">({t.optionalTag})</span>
+            </label>
+            <input
+              id="editor-melody-input"
+              type="text"
+              class="text-input"
+              value={activeVersion.melody}
+              onInput={(e) => {
+                const val = e.currentTarget.value;
+                updateActiveVersion((v) => ({ ...v, melody: val }));
+              }}
+              placeholder={t.fieldMelodyPlaceholder}
+            />
+          </div>
+
+          <div class="form-field">
+            <span class="field-label">{t.fieldLengthLabel}</span>
+            <div class="segmented-control" role="group" aria-label={t.fieldLengthLabel}>
+              {(["auto", "short", "long"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  class={`seg-btn ${activeVersion.lengthOverride === mode ? "active" : ""}`}
+                  onClick={() =>
+                    updateActiveVersion((v) => ({ ...v, lengthOverride: mode }))
+                  }
+                >
+                  {mode === "auto"
+                    ? t.themeAuto
+                    : mode === "short"
+                      ? t.shortLabel
+                      : t.longLabel}
+                </button>
+              ))}
+            </div>
+            <span class="field-hint">{autoLengthText}</span>
+          </div>
+        </div>
+
+        {draft.versions.length > 1 && (
+          <div class="editor-version-footer">
+            <button
+              type="button"
+              class="danger-link-btn"
+              onClick={() => handleRemoveVersion(activeVersion.id)}
+            >
+              {t.removeVersion}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Refrain */}
+      <section class="editor-card">
+        <label class="field-label" for="editor-refrain-input">
+          {t.fieldRefrainLabel}
+        </label>
+        <textarea
+          ref={refrainRef}
+          id="editor-refrain-input"
+          class="text-area"
+          rows={4}
+          value={activeVersion.refrainText}
+          onInput={(e) => {
+            const val = e.currentTarget.value;
+            updateActiveVersion((v) => ({ ...v, refrainText: val }));
+          }}
+          placeholder={t.fieldRefrainPlaceholder}
+        />
+      </section>
+
+      {/* Verses */}
+      {activeVersion.verses.map((verseText, vIdx) => (
+        <section key={vIdx} class="editor-card verse-card">
+          <div class="editor-section-header">
+            <label class="field-label verse-field-label" for={`editor-verse-${vIdx}`}>
+              {t.fieldVerseLabel(vIdx + 1)}
+            </label>
+            <div class="editor-section-actions">
+              {vIdx > 0 && (
+                <button
+                  type="button"
+                  class="icon-mini-btn"
+                  aria-label={t.moveUp}
+                  onClick={() =>
+                    updateActiveVersion((v) => {
+                      const next = [...v.verses];
+                      [next[vIdx - 1], next[vIdx]] = [next[vIdx], next[vIdx - 1]];
+                      return { ...v, verses: next };
+                    })
+                  }
+                >
+                  ↑
+                </button>
+              )}
+              {vIdx < activeVersion.verses.length - 1 && (
+                <button
+                  type="button"
+                  class="icon-mini-btn"
+                  aria-label={t.moveDown}
+                  onClick={() =>
+                    updateActiveVersion((v) => {
+                      const next = [...v.verses];
+                      [next[vIdx + 1], next[vIdx]] = [next[vIdx], next[vIdx + 1]];
+                      return { ...v, verses: next };
+                    })
+                  }
+                >
+                  ↓
+                </button>
+              )}
+              <button
+                type="button"
+                class="danger-link-btn"
+                onClick={() =>
+                  updateActiveVersion((v) => ({
+                    ...v,
+                    verses: v.verses.filter((_, i) => i !== vIdx),
+                  }))
+                }
+              >
+                {t.removeSection}
+              </button>
+            </div>
+          </div>
+          <textarea
+            ref={(el) => {
+              verseRefs.current[vIdx] = el;
+            }}
+            id={`editor-verse-${vIdx}`}
+            class="text-area"
+            rows={3}
+            value={verseText}
+            onInput={(e) => {
+              const val = e.currentTarget.value;
+              updateActiveVersion((v) => ({
+                ...v,
+                verses: v.verses.map((item, i) => (i === vIdx ? val : item)),
+              }));
+            }}
+            placeholder={t.fieldVersePlaceholder}
+          />
+        </section>
+      ))}
+
+      {/* Optional Translation */}
+      {activeVersion.translationText !== null && (
+        <section class="editor-card translation-editor-card">
+          <div class="editor-section-header">
+            <label class="field-label" for="editor-translation-input">
+              {t.fieldTranslationLabel}{" "}
+              <span class="optional-tag">({t.optionalTag})</span>
+            </label>
+            <button
+              type="button"
+              class="danger-link-btn"
+              onClick={() =>
+                updateActiveVersion((v) => ({ ...v, translationText: null }))
+              }
+            >
+              {t.removeSection}
+            </button>
+          </div>
+          <textarea
+            ref={translationRef}
+            id="editor-translation-input"
+            class="text-area"
+            rows={3}
+            value={activeVersion.translationText}
+            onInput={(e) => {
+              const val = e.currentTarget.value;
+              updateActiveVersion((v) => ({ ...v, translationText: val }));
+            }}
+            placeholder={t.fieldTranslationPlaceholder}
+          />
+        </section>
+      )}
+
+      {/* Recording from phone */}
+      <section class="editor-card">
+        <div class="editor-section-header">
+          <span class="field-label">
+            {t.recordingSection}{" "}
+            <span class="optional-tag">({t.optionalTag})</span>
+          </span>
+          {activeVersion.audio && (
+            <span class="audio-source-tag">
+              {activeVersion.audio.source === "local"
+                ? t.phoneRecordingTag
+                : t.existingRecordingTag}
+            </span>
+          )}
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="audio/*,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac,.amr"
+          class="sr-only"
+          onChange={(e) => void handleFileChange(e)}
+        />
+
+        <div class="recording-actions">
+          <button
+            type="button"
+            class="secondary-btn compact"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isRecording}
+          >
+            {t.chooseAudioFile}
+          </button>
+
+          {!isRecording ? (
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => void startMicRecording()}
+            >
+              {t.recordFromMic}
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="danger-btn compact"
+              onClick={stopMicRecording}
+            >
+              {t.stopRecording} ({recordingSeconds}s)
+            </button>
+          )}
+        </div>
+
+        {isRecording && (
+          <p class="recording-live-pill" role="status">
+            <span class="recording-dot" aria-hidden="true" />
+            {t.recordingLive(recordingSeconds)}
+          </p>
+        )}
+
+        {recordingError && (
+          <p class="field-error" role="alert">
+            {recordingError}
+          </p>
+        )}
+
+        {activeVersion.audio && (
+          <div class="attached-audio-box">
+            <div class="attached-audio-meta">
+              <span class="attached-audio-name">{activeVersion.audio.name}</span>
+              <span class="attached-audio-size">
+                {formatBytes(activeVersion.audio.size)}
+              </span>
+            </div>
+            {activeAudioPreviewUrl && (
+              <audio
+                class="attached-audio-player"
+                controls
+                preload="metadata"
+                src={activeAudioPreviewUrl}
+              />
+            )}
+            <button
+              type="button"
+              class="danger-link-btn"
+              onClick={() => void handleRemoveRecording()}
+            >
+              {t.removeRecording}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Move existing muzmur into another as version (shortcut when editing an existing muzmur) */}
+      {draft.sourceMuzmurId && onOpenMoveSheet && (
+        <section class="editor-card editor-move-shortcuts">
+          <button
+            type="button"
+            class="secondary-btn"
+            onClick={() =>
+              onOpenMoveSheet({ targetId: draft.sourceMuzmurId })
+            }
+          >
+            {t.pullExistingAsVersion}
+          </button>
+          <button
+            type="button"
+            class="secondary-btn"
+            onClick={() =>
+              onOpenMoveSheet({ sourceId: draft.sourceMuzmurId })
+            }
+          >
+            {t.moveThisIntoAnother}
+          </button>
+        </section>
+      )}
+    </main>
+  );
+}

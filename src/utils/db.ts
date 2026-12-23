@@ -1,12 +1,14 @@
-import type { Catalog, Playlist } from "../types";
+import type { Catalog, MuzmurDraft, Playlist } from "../types";
 
 const DB_NAME = "qedus-zema-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_CATALOG = "catalog";
 const STORE_DOWNLOADS = "downloads";
 const STORE_FAVORITES = "favorites";
 const STORE_PLAYLISTS = "playlists";
 const STORE_META = "meta";
+const STORE_DRAFTS = "drafts";
+const STORE_DRAFT_AUDIO = "draft_audio";
 
 export const AUDIO_CACHE_NAME = "qz-audio-v1";
 
@@ -45,6 +47,12 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_META)) {
         db.createObjectStore(STORE_META);
+      }
+      if (!db.objectStoreNames.contains(STORE_DRAFTS)) {
+        db.createObjectStore(STORE_DRAFTS, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_DRAFT_AUDIO)) {
+        db.createObjectStore(STORE_DRAFT_AUDIO, { keyPath: "key" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -275,6 +283,152 @@ export async function setMeta<T>(key: string, value: T): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_META, "readwrite");
       tx.objectStore(STORE_META).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+// ===== Group 4: Local Drafts & Draft Audio (Phone Only) =====
+
+export interface DraftAudioRecord {
+  key: string; // `${draftId}:${versionId}`
+  draftId: string;
+  versionId: string;
+  blob: Blob;
+  name: string;
+  mimeType: string;
+  size: number;
+  updatedAt: number;
+}
+
+export function makeDraftAudioKey(draftId: string, versionId: string): string {
+  return `${draftId}:${versionId}`;
+}
+
+export async function getAllDrafts(): Promise<MuzmurDraft[]> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFTS, "readonly");
+      const req = tx.objectStore(STORE_DRAFTS).getAll();
+      req.onsuccess = () => resolve((req.result as MuzmurDraft[]) ?? []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function putDraft(draft: MuzmurDraft): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFTS, "readwrite");
+      tx.objectStore(STORE_DRAFTS).put(draft);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function deleteDraftRecord(id: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFTS, "readwrite");
+      tx.objectStore(STORE_DRAFTS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function getDraftAudio(
+  draftId: string,
+  versionId: string
+): Promise<DraftAudioRecord | null> {
+  try {
+    const db = await openDb();
+    const key = makeDraftAudioKey(draftId, versionId);
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFT_AUDIO, "readonly");
+      const req = tx.objectStore(STORE_DRAFT_AUDIO).get(key);
+      req.onsuccess = () =>
+        resolve((req.result as DraftAudioRecord | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getAllDraftAudioForDraft(
+  draftId: string
+): Promise<DraftAudioRecord[]> {
+  try {
+    const db = await openDb();
+    const all = await new Promise<DraftAudioRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFT_AUDIO, "readonly");
+      const req = tx.objectStore(STORE_DRAFT_AUDIO).getAll();
+      req.onsuccess = () => resolve((req.result as DraftAudioRecord[]) ?? []);
+      req.onerror = () => reject(req.error);
+    });
+    return all.filter((r) => r.draftId === draftId);
+  } catch {
+    return [];
+  }
+}
+
+export async function putDraftAudio(record: DraftAudioRecord): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFT_AUDIO, "readwrite");
+      tx.objectStore(STORE_DRAFT_AUDIO).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function deleteDraftAudio(
+  draftId: string,
+  versionId: string
+): Promise<void> {
+  try {
+    const db = await openDb();
+    const key = makeDraftAudioKey(draftId, versionId);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFT_AUDIO, "readwrite");
+      tx.objectStore(STORE_DRAFT_AUDIO).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function deleteAllDraftAudioForDraft(draftId: string): Promise<void> {
+  try {
+    const records = await getAllDraftAudioForDraft(draftId);
+    if (records.length === 0) return;
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_DRAFT_AUDIO, "readwrite");
+      const store = tx.objectStore(STORE_DRAFT_AUDIO);
+      for (const rec of records) {
+        store.delete(rec.key);
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

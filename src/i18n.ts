@@ -135,6 +135,85 @@ export interface Strings {
   versionsLabel: string;
   versionsCount: (count: number) => string;
   melodyLabel: string;
+  // Group 4: Add tab, Editor, Drafts, Auto-format, Move as version
+  tabAdd: string;
+  addTabTitle: string;
+  addLocalOnlyNote: string;
+  newMuzmur: string;
+  moveIntoVersion: string;
+  draftsHeading: string;
+  draftsEmptyTitle: string;
+  draftsEmptyHint: string;
+  untitledDraft: string;
+  draftKindNew: string;
+  draftKindEdit: string;
+  draftKindMerged: string;
+  confirmDeleteDraft: (title: string) => string;
+  draftSavedOnPhone: string;
+  draftSaving: string;
+  editorNewTitle: string;
+  editorEditTitle: string;
+  editMuzmur: string;
+  previewAsStudent: string;
+  backToEditor: string;
+  previewBanner: string;
+  fieldTitleLabel: string;
+  fieldTitlePlaceholder: string;
+  fieldVersionLabel: string;
+  fieldVersionLabelPlaceholder: string;
+  fieldVersionTitleLabel: string;
+  fieldVersionTitlePlaceholder: string;
+  fieldMelodyLabel: string;
+  fieldMelodyPlaceholder: string;
+  fieldLengthLabel: string;
+  lengthAuto: (resolved: string, lines: number) => string;
+  fieldRefrainLabel: string;
+  fieldRefrainPlaceholder: string;
+  fieldVerseLabel: (index: number) => string;
+  fieldVersePlaceholder: string;
+  fieldTranslationLabel: string;
+  fieldTranslationPlaceholder: string;
+  optionalTag: string;
+  removeSection: string;
+  removeVersion: string;
+  confirmRemoveVersion: (label: string) => string;
+  manualRefrain: string;
+  manualVerse: string;
+  manualTranslation: string;
+  manualAddVersion: string;
+  lightAutoFormat: string;
+  autoFormatDoneTitle: string;
+  autoFormatNoChanges: string;
+  autoFormatTrimmed: (count: number) => string;
+  autoFormatRepeats: (count: number) => string;
+  autoFormatAz: (count: number) => string;
+  autoFormatTranslation: string;
+  undo: string;
+  dismiss: string;
+  recordingSection: string;
+  chooseAudioFile: string;
+  recordFromMic: string;
+  stopRecording: string;
+  recordingLive: (seconds: number) => string;
+  micPermissionError: string;
+  micUnsupportedError: string;
+  removeRecording: string;
+  existingRecordingTag: string;
+  phoneRecordingTag: string;
+  moveSheetTitle: string;
+  moveSheetSubtitle: string;
+  moveSourceLabel: string;
+  moveTargetLabel: string;
+  moveSearchPlaceholder: string;
+  moveVersionLabelInput: string;
+  movePreserveNote: string;
+  moveConfirmButton: string;
+  moveSuccessBanner: (source: string, target: string) => string;
+  localMovesHeading: string;
+  undoMove: string;
+  openTarget: string;
+  moveThisIntoAnother: string;
+  pullExistingAsVersion: string;
 }
 
 const en: Strings = {
@@ -270,6 +349,84 @@ const en: Strings = {
   versionsLabel: "Versions",
   versionsCount: (count) => `${count} versions`,
   melodyLabel: "Melody",
+  tabAdd: "Add",
+  addTabTitle: "Add & Drafts",
+  addLocalOnlyNote: "Drafts are auto-saved on this phone only. Nothing is published to GitHub yet.",
+  newMuzmur: "New muzmur",
+  moveIntoVersion: "Move muzmur as version",
+  draftsHeading: "Drafts on this phone",
+  draftsEmptyTitle: "No drafts yet",
+  draftsEmptyHint: "Tap “New muzmur” or edit an existing muzmur. Changes auto-save here.",
+  untitledDraft: "Untitled draft",
+  draftKindNew: "New",
+  draftKindEdit: "Edit",
+  draftKindMerged: "Merged",
+  confirmDeleteDraft: (title) => `Delete draft “${title}”?`,
+  draftSavedOnPhone: "Saved on this phone",
+  draftSaving: "Saving…",
+  editorNewTitle: "New muzmur",
+  editorEditTitle: "Edit muzmur",
+  editMuzmur: "Edit",
+  previewAsStudent: "Preview",
+  backToEditor: "Back to editor",
+  previewBanner: "Student preview — this is exactly how students see it.",
+  fieldTitleLabel: "Title",
+  fieldTitlePlaceholder: "e.g. በእንተ ማርያም",
+  fieldVersionLabel: "Version tab label",
+  fieldVersionLabelPlaceholder: "e.g. ቁ 1",
+  fieldVersionTitleLabel: "Version subtitle",
+  fieldVersionTitlePlaceholder: "Leave blank to use main title",
+  fieldMelodyLabel: "Melody",
+  fieldMelodyPlaceholder: "e.g. በአርያም ዜማ",
+  fieldLengthLabel: "Length",
+  lengthAuto: (resolved, lines) => `Auto (${resolved} · ${lines} lines)`,
+  fieldRefrainLabel: "Refrain",
+  fieldRefrainPlaceholder: "Paste or type refrain lines (one half-line per line)…",
+  fieldVerseLabel: (index) => `Verse ${index} (አዝ፡-)`,
+  fieldVersePlaceholder: "Type verse lines…",
+  fieldTranslationLabel: "Translation",
+  fieldTranslationPlaceholder: "Optional Amharic translation…",
+  optionalTag: "Optional",
+  removeSection: "Remove",
+  removeVersion: "Remove version",
+  confirmRemoveVersion: (label) => `Remove version “${label}”?`,
+  manualRefrain: "Refrain",
+  manualVerse: "Verse",
+  manualTranslation: "Translation",
+  manualAddVersion: "Add version",
+  lightAutoFormat: "Light auto format",
+  autoFormatDoneTitle: "Auto-format applied",
+  autoFormatNoChanges: "Already tidy — no formatting changes needed.",
+  autoFormatTrimmed: (count) => `Trimmed extra spaces / empty lines (${count})`,
+  autoFormatRepeats: (count) => `Tidied repeat marks (${count})`,
+  autoFormatAz: (count) => `Detected አዝ and split verses (${count})`,
+  autoFormatTranslation: "Detected translation section",
+  undo: "Undo",
+  dismiss: "Dismiss",
+  recordingSection: "Recording from phone",
+  chooseAudioFile: "Choose audio file",
+  recordFromMic: "Record audio",
+  stopRecording: "Stop recording",
+  recordingLive: (seconds) => `Recording… ${seconds}s`,
+  micPermissionError: "Microphone permission was denied. You can still choose an audio file from your phone.",
+  micUnsupportedError: "In-app recording is not supported on this browser. Choose an audio file from your phone instead.",
+  removeRecording: "Remove recording",
+  existingRecordingTag: "Existing audio",
+  phoneRecordingTag: "From phone",
+  moveSheetTitle: "Move muzmur as a version",
+  moveSheetSubtitle: "Move an existing muzmur inside another as a version tab. Favorites and playlists stay linked.",
+  moveSourceLabel: "1. Muzmur to move",
+  moveTargetLabel: "2. Move into (target muzmur)",
+  moveSearchPlaceholder: "Search muzmurs…",
+  moveVersionLabelInput: "Version tab label",
+  movePreserveNote: "Original version IDs are preserved, so favorites and playlists keep working without losing anything.",
+  moveConfirmButton: "Move as version",
+  moveSuccessBanner: (source, target) => `Moved “${source}” into “${target}” as a version. Favorites & playlists kept.`,
+  localMovesHeading: "Moved versions (local only)",
+  undoMove: "Undo move",
+  openTarget: "Open",
+  moveThisIntoAnother: "Move this muzmur into another as a version",
+  pullExistingAsVersion: "Move another muzmur into this as a version",
 };
 
 const am: Strings = {
@@ -405,6 +562,84 @@ const am: Strings = {
   versionsLabel: "ዓይነቶች",
   versionsCount: (count) => `${count} ዓይነቶች`,
   melodyLabel: "ዜማ",
+  tabAdd: "ጨምር",
+  addTabTitle: "ጨምር እና ረቂቆች",
+  addLocalOnlyNote: "ረቂቆች በዚህ ስልክ ላይ ብቻ በራስ-ሰር ይቀመጣሉ። ወደ GitHub ገና አይታተሙም።",
+  newMuzmur: "አዲስ መዝሙር",
+  moveIntoVersion: "መዝሙርን እንደ ዓይነት አዛውር",
+  draftsHeading: "በዚህ ስልክ ላይ ያሉ ረቂቆች",
+  draftsEmptyTitle: "ምንም ረቂቅ የለም",
+  draftsEmptyHint: "«አዲስ መዝሙር» ይንኩ ወይም ያለውን መዝሙር ያስተካክሉ። ለውጦች እዚህ በራስ-ሰር ይቀመጣሉ።",
+  untitledDraft: "ርዕስ የሌለው ረቂቅ",
+  draftKindNew: "አዲስ",
+  draftKindEdit: "ማስተካከያ",
+  draftKindMerged: "የተዋሃደ",
+  confirmDeleteDraft: (title) => `ረቂቁ «${title}» ይጥፋ?`,
+  draftSavedOnPhone: "በዚህ ስልክ ላይ ተቀምጧል",
+  draftSaving: "በማስቀመጥ ላይ…",
+  editorNewTitle: "አዲስ መዝሙር",
+  editorEditTitle: "መዝሙር አስተካክል",
+  editMuzmur: "አስተካክል",
+  previewAsStudent: "ቅድመ-ዕይታ",
+  backToEditor: "ወደ አርታዒ ተመለስ",
+  previewBanner: "የተማሪ ቅድመ-ዕይታ — ተማሪዎች በትክክል እንደሚያዩት ነው።",
+  fieldTitleLabel: "ርዕስ",
+  fieldTitlePlaceholder: "ለምሳሌ፡ በእንተ ማርያም",
+  fieldVersionLabel: "የዓይነት ስም",
+  fieldVersionLabelPlaceholder: "ለምሳሌ፡ ቁ 1",
+  fieldVersionTitleLabel: "የዓይነት ንዑስ ርዕስ",
+  fieldVersionTitlePlaceholder: "ዋናውን ርዕስ ለመጠቀም ባዶ ይተዉ",
+  fieldMelodyLabel: "ዜማ",
+  fieldMelodyPlaceholder: "ለምሳሌ፡ በአርያም ዜማ",
+  fieldLengthLabel: "ርዝመት",
+  lengthAuto: (resolved, lines) => `ራስ-ሰር (${resolved} · ${lines} መስመር)`,
+  fieldRefrainLabel: "አዝማች",
+  fieldRefrainPlaceholder: "የአዝማች መስመሮችን ይጻፉ ወይም ይለጥፉ…",
+  fieldVerseLabel: (index) => `ቁጥር ${index} (አዝ፡-)`,
+  fieldVersePlaceholder: "የቁጥር መስመሮችን ይጻፉ…",
+  fieldTranslationLabel: "ትርጉም",
+  fieldTranslationPlaceholder: "አማራጭ የአማርኛ ትርጉም…",
+  optionalTag: "አማራጭ",
+  removeSection: "አውጣ",
+  removeVersion: "ዓይነት አውጣ",
+  confirmRemoveVersion: (label) => `ዓይነት «${label}» ይውጣ?`,
+  manualRefrain: "አዝማች",
+  manualVerse: "ቁጥር",
+  manualTranslation: "ትርጉም",
+  manualAddVersion: "ዓይነት ጨምር",
+  lightAutoFormat: "ቀላል ቅርጸት አስተካክል",
+  autoFormatDoneTitle: "ቅርጸት ተስተካክሏል",
+  autoFormatNoChanges: "አስቀድሞ ንጹህ ነው — ምንም ለውጥ አላስፈለገም።",
+  autoFormatTrimmed: (count) => `ትርፍ ክፍተቶች እና ባዶ መስመሮች ጸዱ (${count})`,
+  autoFormatRepeats: (count) => `የድግግሞሽ ምልክቶች ተስተካከሉ (${count})`,
+  autoFormatAz: (count) => `አዝ ተገኝቶ ቁጥሮች ተለዩ (${count})`,
+  autoFormatTranslation: "የትርጉም ክፍል ተለየ",
+  undo: "ቀልብስ",
+  dismiss: "ዝጋ",
+  recordingSection: "ከስልክ ቅጂ",
+  chooseAudioFile: "የድምፅ ፋይል ምረጥ",
+  recordFromMic: "ድምፅ ቅዳ",
+  stopRecording: "መቅዳት አቁም",
+  recordingLive: (seconds) => `በመቅዳት ላይ… ${seconds} ሰ`,
+  micPermissionError: "የማይክሮፎን ፈቃድ አልተሰጠም። ከስልክዎ የድምፅ ፋይል መምረጥ ይችላሉ።",
+  micUnsupportedError: "በዚህ አሳሽ ውስጥ ቀጥታ መቅዳት አይሰራም። ከስልክዎ የድምፅ ፋይል ይምረጡ።",
+  removeRecording: "ቅጂ አውጣ",
+  existingRecordingTag: "ያለ ድምፅ",
+  phoneRecordingTag: "ከስልክ",
+  moveSheetTitle: "መዝሙርን እንደ ዓይነት አዛውር",
+  moveSheetSubtitle: "ያለውን መዝሙር በሌላ መዝሙር ውስጥ እንደ ዓይነት ያስገቡ። ተወዳጆች እና ዝርዝሮች እንደተጠበቁ ይቆያሉ።",
+  moveSourceLabel: "1. የሚዛወረው መዝሙር",
+  moveTargetLabel: "2. የሚገባበት መዝሙር",
+  moveSearchPlaceholder: "መዝሙሮችን ይፈልጉ…",
+  moveVersionLabelInput: "የዓይነት ስም",
+  movePreserveNote: "የመጀመሪያ መለያ ቁጥሮች ስለሚጠበቁ ተወዳጆች እና ዝርዝሮች ሳይጠፉ ይቀጥላሉ።",
+  moveConfirmButton: "እንደ ዓይነት አዛውር",
+  moveSuccessBanner: (source, target) => `«${source}» ወደ «${target}» እንደ ዓይነት ተዛውሯል። ተወዳጆች እና ዝርዝሮች ተጠብቀዋል።`,
+  localMovesHeading: "የተዛወሩ ዓይነቶች (በስልክ ላይ ብቻ)",
+  undoMove: "መልስ",
+  openTarget: "ክፈት",
+  moveThisIntoAnother: "ይህን መዝሙር ወደ ሌላ እንደ ዓይነት አዛውር",
+  pullExistingAsVersion: "ሌላ መዝሙር ወደዚህ እንደ ዓይነት አስገባ",
 };
 
 export const translations: Record<Language, Strings> = { en, am };
