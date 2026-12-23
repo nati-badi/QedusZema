@@ -18,6 +18,7 @@ import {
 import { formatBytes, resolveAudioAbsoluteUrl } from "../utils/db";
 import { defaultVersionLabel } from "../utils/muzmur";
 import { LyricsView } from "./LyricsView";
+import { ScanPhotoPanel, type ApplyTarget } from "./ScanPhotoPanel";
 
 interface MuzmurEditorProps {
   t: Strings;
@@ -74,6 +75,13 @@ export function MuzmurEditor({
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [formatFeedback, setFormatFeedback] = useState<FormatFeedback | null>(null);
 
+  // Group 6: Optional Scan photo (OCR) & Paste from another app panels (draft-only)
+  const [showScanPanel, setShowScanPanel] = useState(false);
+  const [showPastePanel, setShowPastePanel] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
   // Publish state (keeps draft on failure and allows retry)
   const [publishing, setPublishing] = useState(false);
   const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
@@ -111,6 +119,10 @@ export function MuzmurEditor({
     setPreviewMode(false);
     setFormatFeedback(null);
     setSaveStatus("idle");
+    setShowScanPanel(false);
+    setShowPastePanel(false);
+    setPasteText("");
+    setPasteNotice(null);
   }, [initialDraft.id]);
 
   // Load any saved local audio blobs for this draft's versions
@@ -294,6 +306,94 @@ export function MuzmurEditor({
       versions: prev.versions.map((v) => (v.id === versionId ? previousVersion : v)),
     }));
     setFormatFeedback(null);
+  };
+
+  // Apply scanned or pasted text into the local draft ONLY (never publishes)
+  const handleApplyImportedText = (text: string, target: ApplyTarget) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+
+    if (target === "replace-refrain-format") {
+      const previousSnapshot: DraftVersion = {
+        ...activeVersion,
+        verses: [...activeVersion.verses],
+      };
+      const updatedVersion: DraftVersion = {
+        ...activeVersion,
+        refrainText: cleaned,
+      };
+      const result = lightAutoFormatVersion(updatedVersion);
+      updateActiveVersion(() => result.formatted);
+      setFormatFeedback({
+        versionId: activeVersion.id,
+        changed: true,
+        summary: result.summary,
+        previousVersion: previousSnapshot,
+      });
+      return;
+    }
+
+    if (target === "replace-refrain") {
+      updateActiveVersion((v) => ({ ...v, refrainText: cleaned }));
+      return;
+    }
+
+    if (target === "append-refrain") {
+      updateActiveVersion((v) => ({
+        ...v,
+        refrainText: v.refrainText.trim()
+          ? `${v.refrainText.trim()}\n${cleaned}`
+          : cleaned,
+      }));
+      return;
+    }
+
+    if (target === "add-verse") {
+      updateActiveVersion((v) => ({
+        ...v,
+        verses: [...v.verses, cleaned],
+      }));
+      return;
+    }
+
+    if (target === "translation") {
+      updateActiveVersion((v) => ({
+        ...v,
+        translationText:
+          v.translationText && v.translationText.trim()
+            ? `${v.translationText.trim()}\n${cleaned}`
+            : cleaned,
+      }));
+    }
+  };
+
+  const handleOpenPastePanel = async () => {
+    const nextOpen = !showPastePanel;
+    setShowPastePanel(nextOpen);
+    setPasteNotice(null);
+    if (nextOpen) {
+      setShowScanPanel(false);
+      window.requestAnimationFrame(() => {
+        pasteTextareaRef.current?.focus();
+      });
+    }
+  };
+
+  const handleReadClipboard = async () => {
+    setPasteNotice(null);
+    if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          setPasteText(clip);
+          return;
+        }
+      } catch {
+        // Browsers often require a manual paste gesture (e.g., iOS Safari)
+      }
+    }
+    setPasteNotice(t.pasteClipboardBlocked);
+    pasteTextareaRef.current?.focus();
   };
 
   // Recording from phone: attach file or recorded blob
@@ -696,9 +796,36 @@ export function MuzmurEditor({
         </section>
       )}
 
-      {/* Manual buttons + Light auto format */}
+      {/* Manual buttons + Scan photo + Paste text + Light auto format */}
       <section class="editor-toolbar" aria-label="Editor tools">
         <div class="editor-manual-buttons">
+          <button
+            type="button"
+            class={`editor-tool-btn scan-trigger-btn ${showScanPanel ? "active" : ""}`}
+            disabled={publishing}
+            onClick={() => {
+              setShowScanPanel((open) => !open);
+              setShowPastePanel(false);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+            <span>{t.scanPhoto}</span>
+          </button>
+          <button
+            type="button"
+            class={`editor-tool-btn scan-trigger-btn ${showPastePanel ? "active" : ""}`}
+            disabled={publishing}
+            onClick={() => void handleOpenPastePanel()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+            </svg>
+            <span>{t.pasteFromApp}</span>
+          </button>
           <button
             type="button"
             class="editor-tool-btn"
@@ -740,6 +867,117 @@ export function MuzmurEditor({
           <span>{t.lightAutoFormat}</span>
         </button>
       </section>
+
+      {/* Optional Scan Photo (Tesseract.js OCR, admin-only, draft-only) */}
+      {showScanPanel && (
+        <ScanPhotoPanel
+          t={t}
+          hasExistingRefrain={activeVersion.refrainText.trim().length > 0}
+          onApplyText={handleApplyImportedText}
+          onClose={() => setShowScanPanel(false)}
+        />
+      )}
+
+      {/* Optional Paste Text from another app (draft-only) */}
+      {showPastePanel && (
+        <section class="editor-card paste-panel" aria-label={t.pastePanelTitle}>
+          <div class="scan-panel-header">
+            <div>
+              <h3 class="scan-panel-title">{t.pastePanelTitle}</h3>
+              <p class="scan-draft-note">{t.pastePanelHint}</p>
+            </div>
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => setShowPastePanel(false)}
+            >
+              {t.dismiss}
+            </button>
+          </div>
+
+          <div class="scan-source-bar">
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => void handleReadClipboard()}
+            >
+              {t.pasteReadClipboard}
+            </button>
+          </div>
+
+          {pasteNotice && (
+            <p class="scan-hint-small" role="status">
+              {pasteNotice}
+            </p>
+          )}
+
+          <textarea
+            ref={pasteTextareaRef}
+            class="text-area"
+            rows={6}
+            value={pasteText}
+            onInput={(e) => {
+              setPasteText(e.currentTarget.value);
+              setPasteNotice(null);
+            }}
+            placeholder={t.pasteTextareaPlaceholder}
+          />
+
+          <div class="scan-apply-actions">
+            <button
+              type="button"
+              class="primary-btn compact"
+              disabled={!pasteText.trim()}
+              onClick={() => {
+                handleApplyImportedText(pasteText, "replace-refrain-format");
+                setPasteNotice(t.scanAppliedNotice);
+              }}
+            >
+              {t.pasteApplyAutoFormat}
+            </button>
+            <button
+              type="button"
+              class="secondary-btn compact"
+              disabled={!pasteText.trim()}
+              onClick={() => {
+                handleApplyImportedText(
+                  pasteText,
+                  activeVersion.refrainText.trim()
+                    ? "append-refrain"
+                    : "replace-refrain"
+                );
+                setPasteNotice(t.scanAppliedNotice);
+              }}
+            >
+              {activeVersion.refrainText.trim()
+                ? t.scanAppendRefrain
+                : t.scanApplyRefrain}
+            </button>
+            <button
+              type="button"
+              class="secondary-btn compact"
+              disabled={!pasteText.trim()}
+              onClick={() => {
+                handleApplyImportedText(pasteText, "add-verse");
+                setPasteNotice(t.scanAppliedNotice);
+              }}
+            >
+              + {t.scanApplyVerse}
+            </button>
+            <button
+              type="button"
+              class="secondary-btn compact"
+              disabled={!pasteText.trim()}
+              onClick={() => {
+                handleApplyImportedText(pasteText, "translation");
+                setPasteNotice(t.scanAppliedNotice);
+              }}
+            >
+              {t.scanApplyTranslation}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Auto-format result & undo banner */}
       {formatFeedback && formatFeedback.versionId === activeVersion.id && (

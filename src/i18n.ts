@@ -254,6 +254,47 @@ export interface Strings {
   confirmDeleteMuzmur: (title: string) => string;
   deleteSuccessBanner: (title: string) => string;
   publishReadyNote: string;
+  // Group 6: Scan photo (OCR), crop & rotate, multiple photos, paste text
+  scanPhoto: string;
+  pasteFromApp: string;
+  scanPanelTitle: string;
+  scanDraftOnlyNote: string;
+  scanTakePhoto: string;
+  scanChooseGallery: string;
+  scanAddMoreHint: string;
+  scanEmptyHint: string;
+  scanPhotoLabel: (index: number) => string;
+  scanRotateLeft: string;
+  scanRotateRight: string;
+  scanCropToggle: string;
+  scanCropDone: string;
+  scanCropReset: string;
+  scanCropHint: string;
+  scanRemovePhoto: string;
+  scanRunCurrent: string;
+  scanRunAll: (count: number) => string;
+  scanRunning: string;
+  scanStagePreparing: string;
+  scanStageLoadingEngine: string;
+  scanStageLoadingLang: string;
+  scanStageRecognizing: string;
+  scanConfidence: (pct: number) => string;
+  scanTextLabel: string;
+  scanTextPlaceholder: string;
+  scanCombinedBadge: (count: number) => string;
+  scanApplyRefrain: string;
+  scanAppendRefrain: string;
+  scanApplyVerse: string;
+  scanApplyTranslation: string;
+  scanAppliedNotice: string;
+  scanClose: string;
+  scanErrorGeneric: string;
+  pastePanelTitle: string;
+  pastePanelHint: string;
+  pasteReadClipboard: string;
+  pasteClipboardBlocked: string;
+  pasteTextareaPlaceholder: string;
+  pasteApplyAutoFormat: string;
 }
 
 const en: Strings = {
@@ -509,6 +550,46 @@ const en: Strings = {
   confirmDeleteMuzmur: (title) => `Permanently delete “${title}” from GitHub?\n\nIts muzmur number will never be reused, and students will get the update automatically when online.`,
   deleteSuccessBanner: (title) => `Deleted “${title}” from GitHub. The catalog is rebuilding automatically.`,
   publishReadyNote: "Drafts auto-save on this phone. Tap “Publish to GitHub” to compress audio and publish.",
+  scanPhoto: "Scan photo",
+  pasteFromApp: "Paste text",
+  scanPanelTitle: "Scan photo (Amharic & Ge'ez)",
+  scanDraftOnlyNote: "Result is saved as a local draft only — never published automatically.",
+  scanTakePhoto: "Camera",
+  scanChooseGallery: "Gallery",
+  scanAddMoreHint: "Add one or more photos of the lyrics page. Rotate or crop before scanning for better accuracy.",
+  scanEmptyHint: "Take a photo or choose photos from your gallery to read Amharic and Ge'ez text on your phone.",
+  scanPhotoLabel: (index) => `Photo ${index}`,
+  scanRotateLeft: "Rotate left",
+  scanRotateRight: "Rotate right",
+  scanCropToggle: "Crop",
+  scanCropDone: "Done cropping",
+  scanCropReset: "Reset crop",
+  scanCropHint: "Drag the corners or box to select only the lyrics.",
+  scanRemovePhoto: "Remove photo",
+  scanRunCurrent: "Read this photo",
+  scanRunAll: (count) => `Read all ${count} photos`,
+  scanRunning: "Reading…",
+  scanStagePreparing: "Preparing photo…",
+  scanStageLoadingEngine: "Loading OCR engine (Tesseract.js)…",
+  scanStageLoadingLang: "Loading Amharic / Ge'ez language data…",
+  scanStageRecognizing: "Reading Amharic & Ge'ez text…",
+  scanConfidence: (pct) => `Est. confidence: ${pct}% — review carefully`,
+  scanTextLabel: "Scanned & editable text",
+  scanTextPlaceholder: "Scanned text appears here beside the photo so you can fix any characters before inserting into your draft…",
+  scanCombinedBadge: (count) => `${count} photos combined`,
+  scanApplyRefrain: "Put in Refrain",
+  scanAppendRefrain: "Append to Refrain",
+  scanApplyVerse: "Add as Verse",
+  scanApplyTranslation: "Put in Translation",
+  scanAppliedNotice: "Inserted into draft (saved on phone only).",
+  scanClose: "Close scanner",
+  scanErrorGeneric: "Could not read this photo. Check your connection for first-time language download and try again.",
+  pastePanelTitle: "Paste text from another app",
+  pastePanelHint: "Copy lyrics from Telegram, WhatsApp, or Notes and paste below. Saved as a draft only.",
+  pasteReadClipboard: "Paste from clipboard",
+  pasteClipboardBlocked: "Tap inside the box below and choose Paste.",
+  pasteTextareaPlaceholder: "Long-press here and tap Paste…",
+  pasteApplyAutoFormat: "Put in Refrain & auto-format",
 };
 
 const am: Strings = {
@@ -764,6 +845,46 @@ const am: Strings = {
   confirmDeleteMuzmur: (title) => `«${title}» ከGitHub በቋሚነት ይጥፋ?\n\nየመዝሙሩ ቁጥር ዳግም አይውልም፤ ተማሪዎች ኢንተርኔት ሲኖራቸው ለውጡን በራስ-ሰር ያገኛሉ።`,
   deleteSuccessBanner: (title) => `«${title}» ከGitHub ጠፍቷል። ካታሎጉ በራስ-ሰር እየተገነባ ነው።`,
   publishReadyNote: "ረቂቆች በዚህ ስልክ ላይ በራስ-ሰር ይቀመጣሉ። ድምፅ ለመጭመቅና ለማተም «ወደ GitHub አትም» ይጫኑ።",
+  scanPhoto: "ፎቶ ስካን",
+  pasteFromApp: "ጽሑፍ ለጥፍ",
+  scanPanelTitle: "ፎቶ ስካን (አማርኛ እና ግዕዝ)",
+  scanDraftOnlyNote: "ውጤቱ በዚህ ስልክ ላይ እንደ ረቂቅ ብቻ ይቀመጣል — በራስ-ሰር አይታተምም።",
+  scanTakePhoto: "ካሜራ",
+  scanChooseGallery: "ጋለሪ",
+  scanAddMoreHint: "አንድ ወይም ከዚያ በላይ የግጥም ፎቶዎችን ያክሉ። ለተሻለ ውጤት ከማንበብዎ በፊት ያዙሩ ወይም ይቁረጡ።",
+  scanEmptyHint: "በስልክዎ ላይ አማርኛ እና ግዕዝ ጽሑፍ ለማንበብ ፎቶ ያንሱ ወይም ከጋለሪ ይምረጡ።",
+  scanPhotoLabel: (index) => `ፎቶ ${index}`,
+  scanRotateLeft: "ወደ ግራ አዙር",
+  scanRotateRight: "ወደ ቀኝ አዙር",
+  scanCropToggle: "ቁረጥ",
+  scanCropDone: "መቁረጥ ተጠናቀቀ",
+  scanCropReset: "መቁረጥ መልስ",
+  scanCropHint: "ግጥሙን ብቻ ለመምረጥ ጠርዞቹን ይጎትቱ።",
+  scanRemovePhoto: "ፎቶ አውጣ",
+  scanRunCurrent: "ይህን ፎቶ አንብብ",
+  scanRunAll: (count) => `ሁሉንም ${count} ፎቶዎች አንብብ`,
+  scanRunning: "በማንበብ ላይ…",
+  scanStagePreparing: "ፎቶ በማዘጋጀት ላይ…",
+  scanStageLoadingEngine: "የOCR ሞተር (Tesseract.js) በመጫን ላይ…",
+  scanStageLoadingLang: "የአማርኛ / ግዕዝ ቋንቋ መረጃ በመጫን ላይ…",
+  scanStageRecognizing: "የአማርኛ እና ግዕዝ ጽሑፍ በማንበብ ላይ…",
+  scanConfidence: (pct) => `ግምታዊ ትክክለኛነት፦ ${pct}% — በጥንቃቄ ያረጋግጡ`,
+  scanTextLabel: "የተነበበ እና የሚስተካከል ጽሑፍ",
+  scanTextPlaceholder: "የተነበበው ጽሑፍ ከፎቶው ጎን እዚህ ይታያል፤ ወደ ረቂቅ ከማስገባትዎ በፊት ፊደላትን ማስተካከል ይችላሉ…",
+  scanCombinedBadge: (count) => `${count} ፎቶዎች ተጣምረዋል`,
+  scanApplyRefrain: "ወደ አዝማች አስገባ",
+  scanAppendRefrain: "በአዝማች ላይ ጨምር",
+  scanApplyVerse: "እንደ ቁጥር ጨምር",
+  scanApplyTranslation: "ወደ ትርጉም አስገባ",
+  scanAppliedNotice: "ወደ ረቂቅ ገብቷል (በስልክ ላይ ብቻ ተቀምጧል)።",
+  scanClose: "ስካነር ዝጋ",
+  scanErrorGeneric: "ይህን ፎቶ ማንበብ አልተቻለም። ለመጀመሪያ ጊዜ የቋንቋ ፋይል ለማውረድ ኢንተርኔትዎን ያረጋግጡና እንደገና ይሞክሩ።",
+  pastePanelTitle: "ከሌላ መተግበሪያ የተቀዳ ጽሑፍ ለጥፍ",
+  pastePanelHint: "ከTelegram፣ WhatsApp ወይም Notes የቀዱትን ግጥም ከታች ይለጥፉ። እንደ ረቂቅ ብቻ ይቀመጣል።",
+  pasteReadClipboard: "ከቅንጥብ ሰሌዳ ለጥፍ",
+  pasteClipboardBlocked: "ከታች ባለው ሳጥን ውስጥ ነክተው «Paste / ለጥፍ» ይምረጡ።",
+  pasteTextareaPlaceholder: "እዚህ ተጭነው ይያዙና «ለጥፍ» ይንኩ…",
+  pasteApplyAutoFormat: "ወደ አዝማች አስገባና ቅርጸት አስተካክል",
 };
 
 export const translations: Record<Language, Strings> = { en, am };

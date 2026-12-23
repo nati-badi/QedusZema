@@ -15,7 +15,12 @@ export default defineConfig({
       includeManifestIcons: false,
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,woff,woff2}"],
-        globIgnores: ["**/audio/**"],
+        globIgnores: [
+          "**/audio/**",
+          "**/admin-*.js",
+          "**/ocrScan*.js",
+          "**/audioCompress*.js",
+        ],
       },
       manifest: {
         name: "Qedus Zema · ቅዱስ ዜማ",
@@ -45,5 +50,23 @@ export default defineConfig({
   },
   build: {
     outDir: "dist-app",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes("node_modules/tesseract.js") ||
+            id.includes("src/utils/ocrScan")
+          ) {
+            return "admin-ocr";
+          }
+          if (
+            id.includes("node_modules/@ffmpeg/") ||
+            id.includes("src/utils/audioCompress")
+          ) {
+            return "admin-ffmpeg";
+          }
+        },
+      },
+    },
   },
 });
