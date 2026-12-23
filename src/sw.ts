@@ -5,23 +5,78 @@ export {};
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
 const APP_CACHE_PREFIX = "qz-app-";
-const APP_CACHE_NAME = `${APP_CACHE_PREFIX}v1`;
 const AUDIO_CACHE_NAME = "qz-audio-v1";
 const CATALOG_CACHE_NAME = "qz-catalog-v1";
 
+interface ManifestEntry {
+  url: string;
+  revision: string | null;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const manifestEntries: Array<{ url: string; revision: string | null }> = (self as any).__WB_MANIFEST ?? [];
-const PRECACHE_URLS = manifestEntries.map((entry) =>
-  new URL(entry.url, sw.registration.scope).href
-);
+const manifestEntries: ManifestEntry[] = (self as any).__WB_MANIFEST ?? [];
+
+function computeCacheVersion(entries: ManifestEntry[]): string {
+  // Deterministic FNV-1a hash of precache manifest so each build gets a fresh app cache
+  let hash = 0x811c9dc5;
+  const serialized = entries
+    .map((e) => `${e.url}:${e.revision ?? ""}`)
+    .sort()
+    .join("|");
+  for (let i = 0; i < serialized.length; i++) {
+    hash ^= serialized.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+const APP_CACHE_NAME = `${APP_CACHE_PREFIX}${computeCacheVersion(manifestEntries)}`;
+
+function getPrecacheUrls(): string[] {
+  const unique = new Set<string>();
+  for (const entry of manifestEntries) {
+    unique.add(new URL(entry.url, sw.registration.scope).href);
+  }
+  return Array.from(unique);
+}
+
+function getIndexUrl(): string {
+  return new URL("index.html", sw.registration.scope).href;
+}
+
+function getCatalogUrl(): string {
+  return new URL("catalog.json", sw.registration.scope).href;
+}
 
 sw.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(APP_CACHE_NAME);
-      if (PRECACHE_URLS.length > 0) {
-        await cache.addAll(PRECACHE_URLS);
+      const appCache = await caches.open(APP_CACHE_NAME);
+      const urls = getPrecacheUrls();
+
+      // Fetch and cache each unique asset (bypassing HTTP cache so updates are fresh)
+      await Promise.all(
+        urls.map(async (url) => {
+          const response = await fetch(new Request(url, { cache: "reload" }));
+          if (!response.ok) {
+            throw new Error(`Failed to precache ${url}: HTTP ${response.status}`);
+          }
+          await appCache.put(url, response);
+        })
+      );
+
+      // Also precache catalog.json so all lyrics are guaranteed offline immediately
+      try {
+        const catalogUrl = getCatalogUrl();
+        const catalogRes = await fetch(new Request(catalogUrl, { cache: "reload" }));
+        if (catalogRes.ok) {
+          const catalogCache = await caches.open(CATALOG_CACHE_NAME);
+          await catalogCache.put(catalogUrl, catalogRes);
+        }
+      } catch {
+        // Non-fatal: App.tsx also caches catalog in IndexedDB and on next online fetch
       }
+
       await sw.skipWaiting();
     })()
   );
@@ -48,8 +103,8 @@ sw.addEventListener("activate", (event) => {
  */
 async function handleAudioRequest(request: Request): Promise<Response> {
   const cache = await caches.open(AUDIO_CACHE_NAME);
-  // Match by URL only (ignore Range / Vary headers)
-  const cached = await cache.match(request.url, { ignoreVary: true });
+  // Match by URL only (ignore Range / Vary / query headers)
+  const cached = await cache.match(request.url, { ignoreVary: true, ignoreSearch: true });
 
   if (!cached) {
     return fetch(request);
@@ -124,14 +179,17 @@ async function handleAudioRequest(request: Request): Promise<Response> {
  */
 async function handleCatalogRequest(request: Request): Promise<Response> {
   const cache = await caches.open(CATALOG_CACHE_NAME);
+  const catalogUrl = getCatalogUrl();
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-      cache.put(request.url, networkResponse.clone());
+      await cache.put(catalogUrl, networkResponse.clone());
     }
     return networkResponse;
   } catch {
-    const cached = await cache.match(request.url);
+    const cached =
+      (await cache.match(catalogUrl, { ignoreSearch: true, ignoreVary: true })) ??
+      (await cache.match(request.url, { ignoreSearch: true, ignoreVary: true }));
     if (cached) return cached;
     return new Response("Offline", { status: 503, statusText: "Offline" });
   }
@@ -143,7 +201,7 @@ sw.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // 1. Audio files (.m4a, .mp3, .aac, .ogg, .wav, or /audio/ path)
+  // 1. Audio files (.m4a, .mp3, .aac, .ogg, .wav, .opus, or /audio/ path)
   if (
     /\.(m4a|mp3|aac|ogg|wav|opus)(\?|$)/i.test(url.pathname) ||
     url.pathname.includes("/audio/")
@@ -158,12 +216,35 @@ sw.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Same-origin app shell & assets: cache-first, fallback to network & index.html
+  // 3. Same-origin navigations & app shell / fonts / assets
   if (url.origin === sw.location.origin) {
+    // Navigations (including Home Screen start_url "./"): serve precached index.html immediately
+    if (request.mode === "navigate") {
+      event.respondWith(
+        (async () => {
+          const cache = await caches.open(APP_CACHE_NAME);
+          const indexUrl = getIndexUrl();
+          const cachedIndex = await cache.match(indexUrl, { ignoreSearch: true, ignoreVary: true });
+          if (cachedIndex) return cachedIndex;
+
+          try {
+            const response = await fetch(request);
+            if (response.ok) {
+              await cache.put(indexUrl, response.clone());
+            }
+            return response;
+          } catch {
+            return new Response("Offline", { status: 503, statusText: "Offline" });
+          }
+        })()
+      );
+      return;
+    }
+
     event.respondWith(
       (async () => {
         const cache = await caches.open(APP_CACHE_NAME);
-        const cached = await cache.match(request, { ignoreSearch: true });
+        const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
         if (cached) return cached;
 
         try {
@@ -173,11 +254,6 @@ sw.addEventListener("fetch", (event) => {
           }
           return response;
         } catch {
-          if (request.mode === "navigate") {
-            const indexUrl = new URL("index.html", sw.registration.scope).href;
-            const fallback = await cache.match(indexUrl);
-            if (fallback) return fallback;
-          }
           return new Response("Offline", { status: 503, statusText: "Offline" });
         }
       })()

@@ -57,7 +57,9 @@ export function MuzmurList({
             <path d="M21 21l-4.35-4.35" />
           </svg>
           <input
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
             class="search-input"
             value={searchQuery}
             onInput={(e) => onSearchChange(e.currentTarget.value)}
