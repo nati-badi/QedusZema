@@ -60,7 +60,7 @@ export function AddView({
             class="primary-btn compact"
             onClick={onCreateNewDraft}
           >
-            + {t.newMuzmur}
+            {t.newMuzmur}
           </button>
           <button
             type="button"

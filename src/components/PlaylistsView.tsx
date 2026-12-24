@@ -471,7 +471,7 @@ export function PlaylistsView({
           class="primary-btn compact"
           onClick={() => setCreateSheetOpen(true)}
         >
-          + {t.newPlaylist}
+          {t.newPlaylist}
         </button>
       </div>
 

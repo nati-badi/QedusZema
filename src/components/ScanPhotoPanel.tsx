@@ -853,7 +853,7 @@ export function ScanPhotoPanel({
                   disabled={!editableText.trim()}
                   onClick={() => handleApply("add-verse")}
                 >
-                  + {t.scanApplyVerse}
+                  {t.scanApplyVerse}
                 </button>
                 <button
                   type="button"

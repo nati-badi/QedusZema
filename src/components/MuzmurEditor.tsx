@@ -1184,7 +1184,7 @@ export function MuzmurEditor({
                 setPasteNotice(t.scanAppliedNotice);
               }}
             >
-              + {t.scanApplyVerse}
+              {t.scanApplyVerse}
             </button>
             <button
               type="button"
