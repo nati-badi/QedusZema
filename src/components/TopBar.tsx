@@ -45,8 +45,9 @@ export function TopBar({
             </button>
           ) : (
             <div class="brand">
-              <Logo size={30} />
-              <h1 class="brand-title">{title ?? t.appName}</h1>
+              <h1 class="brand-title">
+                <Logo size="sm" label={title ?? t.appName} />
+              </h1>
             </div>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
   CategoryFilter,
   LengthFilter,
@@ -79,7 +79,7 @@ export function MuzmurList({
   onDeleteMuzmur,
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
-  const [letterFilter, setLetterFilter] = useState<string | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [menuTarget, setMenuTarget] = useState<{
@@ -87,23 +87,244 @@ export function MuzmurList({
     version: MuzmurVersion;
   } | null>(null);
 
-  // Reset letter filter when user types a search query
-  useEffect(() => {
-    if (searchQuery.trim()) setLetterFilter(null);
-  }, [searchQuery]);
+  // One UI fast-scroll index rail state
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const hideTimerRef = useRef<number | null>(null);
+  const bubbleTimerRef = useRef<number | null>(null);
+  const pendingJumpRef = useRef<string | null>(null);
+  const [railVisible, setRailVisible] = useState(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [activeLetter, setActiveLetter] = useState<string | null>(null);
+  const [bubbleLetter, setBubbleLetter] = useState<string | null>(null);
+  const [bubbleY, setBubbleY] = useState<number>(0);
 
   // Reset batch size whenever search or filters change
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, lengthFilter, categoryFilter, letterFilter]);
+  }, [searchQuery, lengthFilter, categoryFilter]);
 
-  const activeItems = letterFilter
-    ? items.filter((it) => getEthiopicFamily(it.muzmur.title) === letterFilter)
-    : items;
+  const isSearching = searchQuery.trim().length > 0;
 
-  const hasMore = visibleCount < activeItems.length;
-  const remainingCount = activeItems.length - visibleCount;
-  const visibleItems = hasMore ? activeItems.slice(0, visibleCount) : activeItems;
+  // Group and order items by Ethiopic family when not searching (One UI Contacts style)
+  const { orderedItems, indexLetters, letterStartIndex } = useMemo(() => {
+    if (isSearching || items.length <= 30) {
+      return {
+        orderedItems: items,
+        indexLetters: [] as string[],
+        letterStartIndex: new Map<string, number>(),
+      };
+    }
+
+    const buckets = new Map<string, MuzmurListItem[]>();
+    const other: MuzmurListItem[] = [];
+
+    for (const it of items) {
+      const fam = getEthiopicFamily(it.muzmur.title);
+      if (fam && ETHIOPIC_FAMILIES.includes(fam)) {
+        let arr = buckets.get(fam);
+        if (!arr) {
+          arr = [];
+          buckets.set(fam, arr);
+        }
+        arr.push(it);
+      } else {
+        other.push(it);
+      }
+    }
+
+    const ordered: MuzmurListItem[] = [];
+    const letters: string[] = [];
+    const startMap = new Map<string, number>();
+
+    for (const fam of ETHIOPIC_FAMILIES) {
+      const arr = buckets.get(fam);
+      if (arr && arr.length > 0) {
+        letters.push(fam);
+        startMap.set(fam, ordered.length);
+        ordered.push(...arr);
+      }
+    }
+
+    if (other.length > 0) {
+      letters.push("#");
+      startMap.set("#", ordered.length);
+      ordered.push(...other);
+    }
+
+    return {
+      orderedItems: ordered,
+      indexLetters: letters,
+      letterStartIndex: startMap,
+    };
+  }, [items, isSearching]);
+
+  const canShowRail =
+    !isSearching &&
+    !searchFocused &&
+    !filterOpen &&
+    !menuTarget &&
+    indexLetters.length >= 2;
+
+  const hasMore = visibleCount < orderedItems.length;
+  const remainingCount = orderedItems.length - visibleCount;
+  const visibleItems = hasMore
+    ? orderedItems.slice(0, visibleCount)
+    : orderedItems;
+
+  const scheduleRailHide = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      setRailVisible(false);
+    }, 1800);
+  }, []);
+
+  const wakeRail = useCallback(() => {
+    setRailVisible(true);
+    scheduleRailHide();
+  }, [scheduleRailHide]);
+
+  // Hide rail immediately when any hiding condition triggers
+  useEffect(() => {
+    if (!canShowRail) {
+      setRailVisible(false);
+      setIsScrubbing(false);
+      setBubbleLetter(null);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+    }
+  }, [canShowRail]);
+
+  // Show rail on scroll & track active section letter (One UI auto-show/auto-hide)
+  useEffect(() => {
+    if (!canShowRail) return;
+
+    const handleScroll = () => {
+      setRailVisible(true);
+      if (!isScrubbing) {
+        scheduleRailHide();
+      }
+
+      // Find the section header closest to the top of the viewport
+      const headerOffset = 90;
+      let current: string | null = indexLetters[0] ?? null;
+      for (const letter of indexLetters) {
+        const el = sectionRefs.current[letter];
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top;
+        if (top <= headerOffset) {
+          current = letter;
+        } else {
+          break;
+        }
+      }
+      if (current) setActiveLetter(current);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+    };
+  }, [canShowRail, indexLetters, isScrubbing, scheduleRailHide]);
+
+  const scrollToLetter = useCallback(
+    (letter: string) => {
+      const startIdx = letterStartIndex.get(letter);
+      if (startIdx === undefined) return;
+
+      // Expand visibleCount if the target section hasn't been rendered yet
+      if (startIdx >= visibleCount) {
+        pendingJumpRef.current = letter;
+        setVisibleCount(Math.min(startIdx + PAGE_SIZE, orderedItems.length));
+        return;
+      }
+
+      const el = sectionRefs.current[letter];
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - 72;
+        window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+      }
+    },
+    [letterStartIndex, visibleCount, orderedItems.length]
+  );
+
+  // Complete a deferred jump once visibleCount expands and renders the section header
+  useEffect(() => {
+    const target = pendingJumpRef.current;
+    if (!target) return;
+    const el = sectionRefs.current[target];
+    if (el) {
+      pendingJumpRef.current = null;
+      const top = el.getBoundingClientRect().top + window.scrollY - 72;
+      window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+    }
+  }, [visibleCount]);
+
+  const pickLetterFromClientY = useCallback(
+    (clientY: number) => {
+      const rail = railRef.current;
+      if (!rail || indexLetters.length === 0) return;
+      const rect = rail.getBoundingClientRect();
+      const clampedY = Math.max(rect.top, Math.min(rect.bottom, clientY));
+      const ratio = (clampedY - rect.top) / Math.max(1, rect.height);
+      const idx = Math.min(
+        indexLetters.length - 1,
+        Math.max(0, Math.floor(ratio * indexLetters.length))
+      );
+      const letter = indexLetters[idx];
+      setBubbleY(clampedY);
+
+      if (letter !== activeLetter || !isScrubbing) {
+        setActiveLetter(letter);
+        setBubbleLetter(letter);
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+          try {
+            navigator.vibrate(6);
+          } catch {
+            // ignore unsupported
+          }
+        }
+        scrollToLetter(letter);
+      }
+    },
+    [indexLetters, activeLetter, isScrubbing, scrollToLetter]
+  );
+
+  const handleRailPointerDown = (e: PointerEvent) => {
+    if (!canShowRail) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+    }
+    if (bubbleTimerRef.current !== null) {
+      window.clearTimeout(bubbleTimerRef.current);
+    }
+    setRailVisible(true);
+    setIsScrubbing(true);
+    pickLetterFromClientY(e.clientY);
+  };
+
+  const handleRailPointerMove = (e: PointerEvent) => {
+    if (!isScrubbing) return;
+    e.preventDefault();
+    pickLetterFromClientY(e.clientY);
+  };
+
+  const handleRailPointerUp = () => {
+    if (!isScrubbing) return;
+    setIsScrubbing(false);
+    bubbleTimerRef.current = window.setTimeout(() => {
+      setBubbleLetter(null);
+    }, 180);
+    scheduleRailHide();
+  };
 
   // Automatically load the next batch as the user scrolls near the bottom
   useEffect(() => {
@@ -115,7 +336,7 @@ export function MuzmurList({
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           setVisibleCount((prev) =>
-            Math.min(prev + PAGE_SIZE, activeItems.length)
+            Math.min(prev + PAGE_SIZE, orderedItems.length)
           );
         }
       },
@@ -123,7 +344,7 @@ export function MuzmurList({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, activeItems.length]);
+  }, [hasMore, orderedItems.length]);
 
   const lengthOptions: { id: LengthFilter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -321,6 +542,8 @@ export function MuzmurList({
               class="search-input"
               value={searchQuery}
               onInput={(e) => onSearchChange(e.currentTarget.value)}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               placeholder={t.searchPlaceholder}
               aria-label={t.searchPlaceholder}
             />
@@ -393,32 +616,9 @@ export function MuzmurList({
             </span>
           </div>
         )}
-        {!searchQuery.trim() && items.length > 30 && (
-          <div class="alpha-jump-bar" role="navigation" aria-label="ሀ-ፐ">
-            <button
-              type="button"
-              class={`alpha-pill ${letterFilter === null ? "active" : ""}`}
-              onClick={() => setLetterFilter(null)}
-            >
-              {t.filterAll}
-            </button>
-            {ETHIOPIC_FAMILIES.map((ch) => (
-              <button
-                key={ch}
-                type="button"
-                class={`alpha-pill ${letterFilter === ch ? "active" : ""}`}
-                onClick={() =>
-                  setLetterFilter((prev) => (prev === ch ? null : ch))
-                }
-              >
-                {ch}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
-      {activeItems.length === 0 ? (
+      {orderedItems.length === 0 ? (
         <div class="empty-state">
           <p class="empty-title">{t.noResultsTitle}</p>
           <p class="empty-hint">{t.noResultsHint}</p>
@@ -429,7 +629,6 @@ export function MuzmurList({
               onSearchChange("");
               onLengthFilterChange("all");
               onCategoryFilterChange("all");
-              setLetterFilter(null);
             }}
           >
             {t.clearFilters}
@@ -437,99 +636,190 @@ export function MuzmurList({
         </div>
       ) : (
         <>
-          <ul class="muzmur-list" role="list">
-            {visibleItems.map(({ muzmur: m, matchedVersionId, previewLine }) => {
-              const fav = isFavorite(m);
-              const versions = getVersions(m);
-              const hasAudio = versions.some((v) => Boolean(v.audio));
-              const versionCount = versions.length;
-              const showPreview = Boolean(searchQuery.trim() && previewLine);
-              const defaultVersion =
-                (matchedVersionId
-                  ? versions.find((v) => v.id === matchedVersionId)
-                  : null) ?? versions[0];
+          {(() => {
+            const groups: Array<{
+              letter: string | null;
+              items: MuzmurListItem[];
+            }> = [];
 
-              return (
-                <li key={m.id} class="muzmur-row-wrap">
-                  <button
-                    type="button"
-                    class="muzmur-row"
-                    onClick={() => onSelectMuzmur(m, matchedVersionId)}
+            if (indexLetters.length >= 2) {
+              for (const item of visibleItems) {
+                const fam = getEthiopicFamily(item.muzmur.title);
+                const bucket =
+                  fam && ETHIOPIC_FAMILIES.includes(fam) ? fam : "#";
+                const last = groups[groups.length - 1];
+                if (last && last.letter === bucket) {
+                  last.items.push(item);
+                } else {
+                  groups.push({ letter: bucket, items: [item] });
+                }
+              }
+            } else {
+              groups.push({ letter: null, items: visibleItems });
+            }
+
+            return (
+              <div
+                class={`muzmur-groups ${canShowRail ? "has-index-rail" : ""}`}
+              >
+                {groups.map((group, gIdx) => (
+                  <section
+                    key={group.letter ?? `group-${gIdx}`}
+                    class="muzmur-group"
                   >
-                    <div class="muzmur-row-main">
-                      <span class="muzmur-title">{m.title}</span>
-                      {showPreview && (
-                        <span class="muzmur-preview">{previewLine}</span>
-                      )}
-                    </div>
-                    {(versionCount > 1 || hasAudio) && (
-                      <div class="muzmur-row-badges" aria-hidden="true">
-                        {hasAudio && (
-                          <span class="row-badge row-badge-audio" title={t.categoryWithAudio}>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                            </svg>
-                          </span>
-                        )}
-                        {versionCount > 1 && (
-                          <span class="row-badge row-badge-versions" title={t.versionsLabel}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                              <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                              <polyline points="2 17 12 22 22 17" />
-                              <polyline points="2 12 12 17 22 12" />
-                            </svg>
-                            <span>{versionCount}</span>
-                          </span>
-                        )}
+                    {group.letter && (
+                      <div
+                        ref={(el) => {
+                          sectionRefs.current[group.letter!] = el;
+                        }}
+                        class="alpha-section-header"
+                        aria-hidden="true"
+                      >
+                        <span class="alpha-section-letter">{group.letter}</span>
+                        <span class="alpha-section-count">
+                          {group.items.length}
+                        </span>
                       </div>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    class={`row-heart-btn ${fav ? "active" : ""}`}
-                    onClick={() => onToggleFavorite(m)}
-                    aria-label={fav ? t.favoriteRemove : t.favoriteAdd}
-                    aria-pressed={fav}
-                  >
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill={fav ? "currentColor" : "none"}
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="row-more-btn"
-                    onClick={() =>
-                      setMenuTarget({ muzmur: m, version: defaultVersion })
-                    }
-                    aria-label={`${t.moreActions}: ${m.title}`}
-                  >
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <circle cx="5" cy="12" r="2" />
-                      <circle cx="12" cy="12" r="2" />
-                      <circle cx="19" cy="12" r="2" />
-                    </svg>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    <ul class="muzmur-group-card" role="list">
+                      {group.items.map(
+                        ({ muzmur: m, matchedVersionId, previewLine }) => {
+                          const fav = isFavorite(m);
+                          const versions = getVersions(m);
+                          const hasAudio = versions.some((v) =>
+                            Boolean(v.audio)
+                          );
+                          const versionCount = versions.length;
+                          const showPreview = Boolean(
+                            searchQuery.trim() && previewLine
+                          );
+                          const defaultVersion =
+                            (matchedVersionId
+                              ? versions.find((v) => v.id === matchedVersionId)
+                              : null) ?? versions[0];
+
+                          return (
+                            <li key={m.id} class="muzmur-group-item">
+                              <button
+                                type="button"
+                                class="muzmur-row"
+                                onClick={() =>
+                                  onSelectMuzmur(m, matchedVersionId)
+                                }
+                              >
+                                <div class="muzmur-row-main">
+                                  <span class="muzmur-title">{m.title}</span>
+                                  {showPreview && (
+                                    <span class="muzmur-preview">
+                                      {previewLine}
+                                    </span>
+                                  )}
+                                </div>
+                                {(versionCount > 1 || hasAudio) && (
+                                  <div
+                                    class="muzmur-row-badges"
+                                    aria-hidden="true"
+                                  >
+                                    {hasAudio && (
+                                      <span
+                                        class="row-badge row-badge-audio"
+                                        title={t.categoryWithAudio}
+                                      >
+                                        <svg
+                                          width="12"
+                                          height="12"
+                                          viewBox="0 0 14 14"
+                                          fill="currentColor"
+                                        >
+                                          <rect x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.7" />
+                                          <rect x="5.8" y="2" width="2.4" height="10" rx="1.2" />
+                                          <rect x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.85" />
+                                        </svg>
+                                      </span>
+                                    )}
+                                    {versionCount > 1 && (
+                                      <span
+                                        class="row-badge row-badge-versions"
+                                        title={t.versionsLabel}
+                                      >
+                                        <svg
+                                          width="11"
+                                          height="11"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          stroke-width="2.2"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                        >
+                                          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                                          <polyline points="2 17 12 22 22 17" />
+                                          <polyline points="2 12 12 17 22 12" />
+                                        </svg>
+                                        <span>{versionCount}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </button>
+                              <div class="muzmur-group-actions">
+                                <button
+                                  type="button"
+                                  class={`row-heart-btn ${fav ? "active" : ""}`}
+                                  onClick={() => onToggleFavorite(m)}
+                                  aria-label={
+                                    fav ? t.favoriteRemove : t.favoriteAdd
+                                  }
+                                  aria-pressed={fav}
+                                >
+                                  <svg
+                                    width="19"
+                                    height="19"
+                                    viewBox="0 0 24 24"
+                                    fill={fav ? "currentColor" : "none"}
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                                  </svg>
+                                </button>
+                                <button
+                                  type="button"
+                                  class="row-more-btn"
+                                  onClick={() =>
+                                    setMenuTarget({
+                                      muzmur: m,
+                                      version: defaultVersion,
+                                    })
+                                  }
+                                  aria-label={`${t.moreActions}: ${m.title}`}
+                                >
+                                  <svg
+                                    width="19"
+                                    height="19"
+                                    viewBox="0 0 24 24"
+                                    fill="currentColor"
+                                    aria-hidden="true"
+                                  >
+                                    <circle cx="5" cy="12" r="2" />
+                                    <circle cx="12" cy="12" r="2" />
+                                    <circle cx="19" cy="12" r="2" />
+                                  </svg>
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        }
+                      )}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            );
+          })()}
           {hasMore && (
             <div ref={loadMoreRef} class="load-more-wrap">
               <button
@@ -537,12 +827,54 @@ export function MuzmurList({
                 class="secondary-btn load-more-btn"
                 onClick={() =>
                   setVisibleCount((prev) =>
-                    Math.min(prev + PAGE_SIZE, items.length)
+                    Math.min(prev + PAGE_SIZE, orderedItems.length)
                   )
                 }
               >
                 {t.loadMore(remainingCount)}
               </button>
+            </div>
+          )}
+
+          {/* Samsung One UI style right-edge fast-scroll index rail */}
+          {canShowRail && (
+            <div
+              class={`alpha-rail-wrap ${
+                railVisible || isScrubbing ? "visible" : ""
+              } ${isScrubbing ? "scrubbing" : ""}`}
+              onPointerEnter={wakeRail}
+            >
+              <div
+                ref={railRef}
+                class="alpha-rail"
+                role="navigation"
+                aria-label="ሀ-ፈ"
+                onPointerDown={handleRailPointerDown}
+                onPointerMove={handleRailPointerMove}
+                onPointerUp={handleRailPointerUp}
+                onPointerCancel={handleRailPointerUp}
+              >
+                {indexLetters.map((ch) => (
+                  <span
+                    key={ch}
+                    class={`alpha-rail-letter ${
+                      activeLetter === ch ? "active" : ""
+                    }`}
+                  >
+                    {ch}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {bubbleLetter && (
+            <div
+              class={`alpha-preview-bubble ${isScrubbing ? "active" : ""}`}
+              style={{ top: `${bubbleY}px` }}
+              aria-hidden="true"
+            >
+              {bubbleLetter}
             </div>
           )}
         </>

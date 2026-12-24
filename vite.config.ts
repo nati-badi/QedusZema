@@ -14,7 +14,7 @@ export default defineConfig({
       injectRegister: "auto",
       includeManifestIcons: false,
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,svg,woff,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,woff,woff2,ttf}"],
         globIgnores: ["**/audio/**"],
       },
       manifest: {

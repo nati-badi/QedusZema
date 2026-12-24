@@ -281,7 +281,7 @@ export function PlaylistsView({
               <p class="empty-hint">{t.playlistEmptyHint}</p>
             </div>
           ) : (
-            <ul class="muzmur-list" role="list" ref={listRef}>
+            <ul class="muzmur-group-card" role="list" ref={listRef}>
               {items.map((entry, idx) => {
                 const { storedId, muzmur: m, version: v } = entry;
                 const isMulti = getVersions(m).length > 1;
@@ -292,7 +292,7 @@ export function PlaylistsView({
                 return (
                   <li
                     key={`${storedId}_${idx}`}
-                    class={`playlist-item-row ${isDragging ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""}`}
+                    class={`muzmur-group-item playlist-item-row ${isDragging ? "dragging" : ""} ${isDropTarget ? "drop-target" : ""}`}
                   >
                     {reorderMode && (
                       <button
@@ -336,42 +336,63 @@ export function PlaylistsView({
                           )}
                         </span>
                       </div>
+                      {v.audio && (
+                        <div class="muzmur-row-badges" aria-hidden="true">
+                          <span
+                            class="row-badge row-badge-audio"
+                            title={t.categoryWithAudio}
+                          >
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 14 14"
+                              fill="currentColor"
+                            >
+                              <rect x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.7" />
+                              <rect x="5.8" y="2" width="2.4" height="10" rx="1.2" />
+                              <rect x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.85" />
+                            </svg>
+                          </span>
+                        </div>
+                      )}
                     </button>
-                    {reorderMode ? (
-                      <div class="reorder-btn-group">
+                    <div class="muzmur-group-actions">
+                      {reorderMode ? (
+                        <div class="reorder-btn-group">
+                          <button
+                            type="button"
+                            class="mini-icon-btn"
+                            disabled={idx === 0}
+                            onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1)}
+                            aria-label={t.moveUp}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            class="mini-icon-btn"
+                            disabled={idx === items.length - 1}
+                            onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1)}
+                            aria-label={t.moveDown}
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          class="mini-icon-btn"
-                          disabled={idx === 0}
-                          onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx - 1)}
-                          aria-label={t.moveUp}
+                          class="row-more-btn"
+                          onClick={() => setRowMenuEntry(entry)}
+                          aria-label={`${t.moreActions}: ${v.title || m.title}`}
                         >
-                          ↑
+                          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="5" cy="12" r="2" />
+                            <circle cx="12" cy="12" r="2" />
+                            <circle cx="19" cy="12" r="2" />
+                          </svg>
                         </button>
-                        <button
-                          type="button"
-                          class="mini-icon-btn"
-                          disabled={idx === items.length - 1}
-                          onClick={() => onReorderInPlaylist(selectedPlaylist.id, idx, idx + 1)}
-                          aria-label={t.moveDown}
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        class="row-more-btn"
-                        onClick={() => setRowMenuEntry(entry)}
-                        aria-label={`${t.moreActions}: ${v.title || m.title}`}
-                      >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <circle cx="5" cy="12" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="19" cy="12" r="2" />
-                        </svg>
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -460,9 +481,9 @@ export function PlaylistsView({
           <p class="empty-hint">{t.playlistsEmptyHint}</p>
         </div>
       ) : (
-        <ul class="muzmur-list" role="list">
+        <ul class="muzmur-group-card" role="list">
           {playlists.map((pl) => (
-            <li key={pl.id}>
+            <li key={pl.id} class="muzmur-group-item">
               <button
                 type="button"
                 class="muzmur-row"

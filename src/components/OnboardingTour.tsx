@@ -42,7 +42,7 @@ export function OnboardingTour({
         {step === 0 && (
           <div class="tour-step">
             <div class="tour-logo-wrap">
-              <Logo size={52} />
+              <Logo size="lg" label={t.appName} />
             </div>
             <h2 class="tour-title">{t.tourWelcomeTitle}</h2>
             <p class="tour-subtitle">{t.tourWelcomeSubtitle}</p>

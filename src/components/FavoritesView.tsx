@@ -122,11 +122,13 @@ export function FavoritesView({
           <p class="empty-hint">{t.favoritesEmptyHint}</p>
         </div>
       ) : (
-        <ul class="muzmur-list" role="list">
+        <ul class="muzmur-group-card" role="list">
           {favorites.map((m) => {
-            const defaultVersion = getVersions(m)[0];
+            const versions = getVersions(m);
+            const defaultVersion = versions[0];
+            const hasAudio = versions.some((v) => Boolean(v.audio));
             return (
-              <li key={m.id} class="muzmur-row-wrap">
+              <li key={m.id} class="muzmur-group-item">
                 <button
                   type="button"
                   class="muzmur-row"
@@ -135,31 +137,52 @@ export function FavoritesView({
                   <div class="muzmur-row-main">
                     <span class="muzmur-title">{m.title}</span>
                   </div>
+                  {hasAudio && (
+                    <div class="muzmur-row-badges" aria-hidden="true">
+                      <span
+                        class="row-badge row-badge-audio"
+                        title={t.categoryWithAudio}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 14 14"
+                          fill="currentColor"
+                        >
+                          <rect x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.7" />
+                          <rect x="5.8" y="2" width="2.4" height="10" rx="1.2" />
+                          <rect x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.85" />
+                        </svg>
+                      </span>
+                    </div>
+                  )}
                 </button>
-                <button
-                  type="button"
-                  class="row-heart-btn active"
-                  onClick={() => onToggleFavorite(m)}
-                  aria-label={t.favoriteRemove}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  class="row-more-btn"
-                  onClick={() =>
-                    setMenuTarget({ muzmur: m, version: defaultVersion })
-                  }
-                  aria-label={`${t.moreActions}: ${m.title}`}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <circle cx="5" cy="12" r="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <circle cx="19" cy="12" r="2" />
-                  </svg>
-                </button>
+                <div class="muzmur-group-actions">
+                  <button
+                    type="button"
+                    class="row-heart-btn active"
+                    onClick={() => onToggleFavorite(m)}
+                    aria-label={t.favoriteRemove}
+                  >
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="row-more-btn"
+                    onClick={() =>
+                      setMenuTarget({ muzmur: m, version: defaultVersion })
+                    }
+                    aria-label={`${t.moreActions}: ${m.title}`}
+                  >
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <circle cx="19" cy="12" r="2" />
+                    </svg>
+                  </button>
+                </div>
               </li>
             );
           })}
