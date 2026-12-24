@@ -14,7 +14,7 @@ export default defineConfig({
       injectRegister: "auto",
       includeManifestIcons: false,
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,svg,woff,woff2,ttf}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff,woff2,ttf}"],
         globIgnores: ["**/audio/**"],
       },
       manifest: {
@@ -28,10 +28,22 @@ export default defineConfig({
         background_color: "#0B1220",
         icons: [
           {
+            src: "icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any maskable",
+          },
+          {
+            src: "icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any maskable",
+          },
+          {
             src: "icon.svg",
             sizes: "any",
             type: "image/svg+xml",
-            purpose: "any maskable",
+            purpose: "any",
           },
         ],
       },
