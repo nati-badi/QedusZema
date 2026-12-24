@@ -18,8 +18,8 @@ export default defineConfig({
         globIgnores: ["**/audio/**"],
       },
       manifest: {
-        name: "Qedus Zema · ቅዱስ ዜማ",
-        short_name: "Qedus Zema",
+        name: "ቅዱስ ዜማ",
+        short_name: "ቅዱስ ዜማ",
         description: "Offline Orthodox song book and audio player for senbet students",
         start_url: "./",
         scope: "./",

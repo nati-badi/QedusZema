@@ -340,7 +340,7 @@ export interface Strings {
 }
 
 const en: Strings = {
-  appName: "Qedus Zema",
+  appName: "ቅዱስ ዜማ",
   searchPlaceholder: "Search titles, lyrics, or translation…",
   clearSearch: "Clear search",
   filterAll: "All",
