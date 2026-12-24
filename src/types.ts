@@ -117,6 +117,28 @@ export interface LocalVersionMove {
   createdAt: number;
 }
 
+export interface AudioRepoEntry {
+  /** Repository slug in "owner/repo" format */
+  repo: string;
+  /** Public base URL (e.g. "https://owner.github.io/audio-1/audio/") */
+  baseUrl: string;
+  /** Branch name (defaults to repo's default branch, e.g. "main") */
+  branch?: string;
+}
+
+export interface AudioReposManifest {
+  /** Active audio repo slug ("owner/repo"), or null to use the main repo's public/audio/ */
+  activeRepo: string | null;
+  /** Registered audio stash repositories shared across all admins */
+  repos: AudioRepoEntry[];
+}
+
+export interface AudioRepoWithStatus extends AudioRepoEntry {
+  sizeMB: number | null;
+  warn: boolean;
+  accessible: boolean;
+}
+
 export interface AdminConfig {
   /** Fine-grained GitHub PAT stored ONLY on this phone (never in code, logs, or repo) */
   token: string;

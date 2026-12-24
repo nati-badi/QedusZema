@@ -67,6 +67,12 @@ export function SettingsView({
   const [verifying, setVerifying] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
 
+  // Audio stash management state (when admin is unlocked)
+  const [newStashRepo, setNewStashRepo] = useState("");
+  const [newStashBaseUrl, setNewStashBaseUrl] = useState("");
+  const [stashBusy, setStashBusy] = useState(false);
+  const [stashError, setStashError] = useState<string | null>(null);
+
   useEffect(() => {
     setNameInput(profileName);
   }, [profileName]);
@@ -103,6 +109,51 @@ export function SettingsView({
     if (!window.confirm(t.confirmRemoveAdminKey)) return;
     await admin.removeAdminKey();
     setAdminError(null);
+  };
+
+  const handleAddStashRepo = async (e: Event) => {
+    e.preventDefault();
+    if (!newStashRepo.trim()) return;
+    setStashError(null);
+    setStashBusy(true);
+    try {
+      const res = await admin.addAudioRepo({
+        repo: newStashRepo.trim(),
+        baseUrl: newStashBaseUrl.trim() || undefined,
+        makeActive: true,
+      });
+      if (res.ok) {
+        setNewStashRepo("");
+        setNewStashBaseUrl("");
+      } else {
+        setStashError(res.error);
+      }
+    } finally {
+      setStashBusy(false);
+    }
+  };
+
+  const handleSetActiveStash = async (repoSlug: string | null) => {
+    setStashError(null);
+    setStashBusy(true);
+    try {
+      const res = await admin.setActiveAudioRepo(repoSlug);
+      if (!res.ok) setStashError(res.error);
+    } finally {
+      setStashBusy(false);
+    }
+  };
+
+  const handleRemoveStash = async (repoSlug: string) => {
+    if (!window.confirm(t.confirmRemoveAudioStash(repoSlug))) return;
+    setStashError(null);
+    setStashBusy(true);
+    try {
+      const res = await admin.removeAudioRepo(repoSlug);
+      if (!res.ok) setStashError(res.error);
+    } finally {
+      setStashBusy(false);
+    }
   };
 
   const handleDeleteAllDownloads = async () => {
@@ -397,6 +448,138 @@ export function SettingsView({
                     {t.audioRepoWarning(admin.audioRepoSizeMB)}
                   </div>
                 )}
+
+                <hr class="action-menu-divider" />
+
+                <div class="audio-stash-section">
+                  <h4 class="audio-stash-title">{t.audioStashTitle}</h4>
+                  <p class="field-hint">{t.audioStashHint}</p>
+
+                  <div class="audio-stash-list">
+                    <div
+                      class={`audio-stash-item ${admin.activeAudioRepo === null ? "is-active" : ""}`}
+                    >
+                      <div class="audio-stash-item-main">
+                        <div class="audio-stash-repo-row">
+                          <span class="audio-stash-repo-name">
+                            {t.audioStashMainRepo}
+                          </span>
+                          {admin.activeAudioRepo === null && (
+                            <span class="audio-stash-active-badge">
+                              {t.audioStashActiveBadge}
+                            </span>
+                          )}
+                        </div>
+                        {admin.mainRepoSizeMB !== null && (
+                          <span class="audio-stash-meta">
+                            {t.audioStashSizeLabel(admin.mainRepoSizeMB)}
+                          </span>
+                        )}
+                      </div>
+                      {admin.activeAudioRepo !== null && (
+                        <button
+                          type="button"
+                          class="secondary-btn compact"
+                          disabled={stashBusy || !isOnline}
+                          onClick={() => void handleSetActiveStash(null)}
+                        >
+                          {t.audioStashSetActive}
+                        </button>
+                      )}
+                    </div>
+
+                    {admin.audioRepos.map((item) => {
+                      const isActive =
+                        admin.activeAudioRepo !== null &&
+                        admin.activeAudioRepo.toLowerCase() ===
+                          item.repo.toLowerCase();
+                      return (
+                        <div
+                          key={item.repo}
+                          class={`audio-stash-item ${isActive ? "is-active" : ""} ${item.warn ? "is-warn" : ""}`}
+                        >
+                          <div class="audio-stash-item-main">
+                            <div class="audio-stash-repo-row">
+                              <span class="audio-stash-repo-name">{item.repo}</span>
+                              {isActive && (
+                                <span class="audio-stash-active-badge">
+                                  {t.audioStashActiveBadge}
+                                </span>
+                              )}
+                            </div>
+                            <span class="audio-stash-meta">
+                              {!item.accessible
+                                ? t.audioStashNoAccess
+                                : item.sizeMB !== null
+                                  ? t.audioStashSizeLabel(item.sizeMB)
+                                  : "…"}
+                            </span>
+                          </div>
+                          <div class="audio-stash-actions">
+                            {!isActive && item.accessible && (
+                              <button
+                                type="button"
+                                class="secondary-btn compact"
+                                disabled={stashBusy || !isOnline}
+                                onClick={() => void handleSetActiveStash(item.repo)}
+                              >
+                                {t.audioStashSetActive}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              class="ghost-btn compact"
+                              disabled={stashBusy || !isOnline}
+                              onClick={() => void handleRemoveStash(item.repo)}
+                            >
+                              {t.audioStashRemove}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <form
+                    class="audio-stash-add-form"
+                    onSubmit={(e) => void handleAddStashRepo(e)}
+                  >
+                    <p class="field-label">{t.audioStashAddTitle}</p>
+                    <input
+                      type="text"
+                      class="text-input"
+                      value={newStashRepo}
+                      onInput={(e) => setNewStashRepo(e.currentTarget.value)}
+                      placeholder="owner/audio-repo-2"
+                      autocomplete="off"
+                      spellcheck={false}
+                      disabled={stashBusy || !isOnline}
+                    />
+                    <input
+                      type="url"
+                      class="text-input"
+                      value={newStashBaseUrl}
+                      onInput={(e) => setNewStashBaseUrl(e.currentTarget.value)}
+                      placeholder={t.adminAudioBaseUrlPlaceholder}
+                      autocomplete="off"
+                      spellcheck={false}
+                      disabled={stashBusy || !isOnline}
+                    />
+                    {stashError && (
+                      <p class="field-error" role="alert">
+                        {stashError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      class="primary-btn compact"
+                      disabled={stashBusy || !isOnline || !newStashRepo.trim()}
+                    >
+                      {stashBusy ? t.audioStashAdding : t.audioStashAddBtn}
+                    </button>
+                  </form>
+                </div>
+
                 <hr class="action-menu-divider" />
                 <button
                   type="button"

@@ -555,6 +555,10 @@ export function ScanPhotoPanel({
         </button>
       </div>
 
+      <p class="scan-camera-warning" role="note">
+        {t.scanCameraWarning}
+      </p>
+
       {photos.length === 0 ? (
         <p class="scan-empty-hint">{t.scanEmptyHint}</p>
       ) : (

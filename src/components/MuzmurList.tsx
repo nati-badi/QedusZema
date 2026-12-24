@@ -514,20 +514,23 @@ export function MuzmurList({
   return (
     <main class="page-container">
       {profileName && (
-        <p class="greeting-line">{t.greeting(profileName)}</p>
+        <div class="greeting-block">
+          <span class="greeting-eyebrow">{t.greetingEyebrow}</span>
+          <span class="greeting-name">{profileName}</span>
+        </div>
       )}
 
       <div class="controls-block">
-        <div class="search-filter-bar">
-          <div class="search-box">
+        <div class={`command-search-card ${searchFocused ? "focused" : ""}`}>
+          <div class="command-search-inner">
             <svg
-              class="search-icon"
+              class="command-search-icon"
               width="18"
               height="18"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2"
+              stroke-width="2.2"
               stroke-linecap="round"
               stroke-linejoin="round"
               aria-hidden="true"
@@ -539,7 +542,7 @@ export function MuzmurList({
               type="text"
               inputMode="search"
               enterKeyHint="search"
-              class="search-input"
+              class="command-search-input"
               value={searchQuery}
               onInput={(e) => onSearchChange(e.currentTarget.value)}
               onFocus={() => setSearchFocused(true)}
@@ -550,41 +553,41 @@ export function MuzmurList({
             {searchQuery && (
               <button
                 type="button"
-                class="search-clear"
+                class="command-search-clear"
                 onClick={() => onSearchChange("")}
                 aria-label={t.clearSearch}
               >
                 ×
               </button>
             )}
-          </div>
-
-          <button
-            type="button"
-            class={`filter-trigger-btn ${activeFilterCount > 0 ? "active" : ""}`}
-            onClick={() => setFilterOpen(true)}
-            aria-label={t.filterButton}
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+            <button
+              type="button"
+              class={`command-filter-btn ${activeFilterCount > 0 ? "active" : ""}`}
+              onClick={() => setFilterOpen(true)}
+              aria-label={t.filterButton}
             >
-              <line x1="4" y1="6" x2="20" y2="6" />
-              <line x1="7" y1="12" x2="17" y2="12" />
-              <line x1="10" y1="18" x2="14" y2="18" />
-            </svg>
-            <span>{t.filterButton}</span>
-            {activeFilterCount > 0 && (
-              <span class="filter-count-badge">{activeFilterCount}</span>
-            )}
-          </button>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="7" y1="12" x2="17" y2="12" />
+                <line x1="10" y1="18" x2="14" y2="18" />
+              </svg>
+              <span>{t.filterButton}</span>
+              {activeFilterCount > 0 && (
+                <span class="filter-count-badge">{activeFilterCount}</span>
+              )}
+            </button>
+          </div>
+          <div class="command-search-accent" aria-hidden="true" />
         </div>
 
         {(activeFilterCount > 0 || searchQuery) && (
@@ -885,17 +888,19 @@ export function MuzmurList({
         isOpen={filterOpen}
         title={t.filterTitle}
         closeLabel={t.done}
+        hideCloseButton
         onClose={() => setFilterOpen(false)}
       >
+        <div class="filter-sheet-accent" aria-hidden="true" />
         <div class="filter-sheet-body">
           <div class="filter-sheet-group">
-            <span class="field-label">{t.filterLengthHeading}</span>
-            <div class="filter-chip-grid" role="group" aria-label={t.filterLengthHeading}>
+            <span class="filter-sheet-eyebrow">{t.filterLengthHeading}</span>
+            <div class="filter-segmented-track" role="group" aria-label={t.filterLengthHeading}>
               {lengthOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  class={`filter-pill ${lengthFilter === opt.id ? "active" : ""}`}
+                  class={`filter-segmented-btn ${lengthFilter === opt.id ? "active" : ""}`}
                   aria-pressed={lengthFilter === opt.id}
                   onClick={() => onLengthFilterChange(opt.id)}
                 >
@@ -906,17 +911,48 @@ export function MuzmurList({
           </div>
 
           <div class="filter-sheet-group">
-            <span class="field-label">{t.filterCategoryHeading}</span>
+            <span class="filter-sheet-eyebrow">{t.filterCategoryHeading}</span>
             <div class="filter-chip-grid" role="group" aria-label={t.filterCategoryHeading}>
               {categoryOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  class={`filter-pill ${categoryFilter === opt.id ? "active" : ""}`}
+                  class={`filter-icon-chip ${categoryFilter === opt.id ? "active" : ""}`}
                   aria-pressed={categoryFilter === opt.id}
                   onClick={() => onCategoryFilterChange(opt.id)}
                 >
-                  {opt.label}
+                  {opt.id === "with-audio" && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 18V5l12-2v13" />
+                      <circle cx="6" cy="18" r="3" />
+                      <circle cx="18" cy="16" r="3" />
+                    </svg>
+                  )}
+                  {opt.id === "lyrics-only" && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="4" y1="7" x2="20" y2="7" />
+                      <line x1="4" y1="12" x2="16" y2="12" />
+                      <line x1="4" y1="17" x2="12" y2="17" />
+                    </svg>
+                  )}
+                  {opt.id === "downloaded" && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                  )}
+                  {opt.id === "has-translation" && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5 8l6 6" />
+                      <path d="M4 14l6-6 2-3" />
+                      <path d="M2 5h12" />
+                      <path d="M7 2h1" />
+                      <path d="M22 22l-5-10-5 10" />
+                      <path d="M14 18h6" />
+                    </svg>
+                  )}
+                  <span>{opt.label}</span>
                 </button>
               ))}
             </div>
@@ -925,7 +961,7 @@ export function MuzmurList({
           <div class="filter-sheet-footer">
             <button
               type="button"
-              class="secondary-btn"
+              class="filter-reset-btn"
               disabled={activeFilterCount === 0}
               onClick={() => {
                 onLengthFilterChange("all");
@@ -936,10 +972,10 @@ export function MuzmurList({
             </button>
             <button
               type="button"
-              class="primary-btn"
+              class="filter-apply-btn"
               onClick={() => setFilterOpen(false)}
             >
-              {t.done}
+              {t.showFilteredCount(items.length)}
             </button>
           </div>
         </div>

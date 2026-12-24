@@ -22,6 +22,7 @@ export interface Strings {
   noResultsTitle: string;
   noResultsHint: string;
   clearFilters: string;
+  showFilteredCount: (count: number) => string;
   muzmurCount: (shown: number, total: number) => string;
   loadMore: (remaining: number) => string;
   shareLyrics: string;
@@ -45,6 +46,9 @@ export interface Strings {
   repeatOne: string;
   autoNext: string;
   speedLabel: string;
+  volumeLabel: string;
+  mute: string;
+  unmute: string;
   nowPlaying: string;
   closePlayer: string;
   openPlayer: string;
@@ -101,6 +105,7 @@ export interface Strings {
   profileNameOptional: string;
   profileSaved: string;
   greeting: (name: string) => string;
+  greetingEyebrow: string;
   appearanceSection: string;
   reduceTransparency: string;
   reorder: string;
@@ -243,6 +248,19 @@ export interface Strings {
   adminRemoveKey: string;
   confirmRemoveAdminKey: string;
   audioRepoWarning: (sizeMB: number) => string;
+  audioStashTitle: string;
+  audioStashHint: string;
+  audioStashMainRepo: string;
+  audioStashActiveBadge: string;
+  audioStashSetActive: string;
+  audioStashRemove: string;
+  audioStashAddTitle: string;
+  audioStashAddBtn: string;
+  audioStashAdding: string;
+  audioStashSaving: string;
+  audioStashNoAccess: string;
+  audioStashSizeLabel: (sizeMB: number) => string;
+  confirmRemoveAudioStash: (repo: string) => string;
   publishToGitHub: string;
   publishing: string;
   publishStageChecking: string;
@@ -262,6 +280,8 @@ export interface Strings {
   pasteFromApp: string;
   scanPanelTitle: string;
   scanDraftOnlyNote: string;
+  scanCameraWarning: string;
+  fullscreenEdit: string;
   scanTakePhoto: string;
   scanChooseGallery: string;
   scanAddMoreHint: string;
@@ -340,7 +360,8 @@ const en: Strings = {
   retry: "Try again",
   noResultsTitle: "No matching muzmurs",
   noResultsHint: "Try a different word or clear the filter.",
-  clearFilters: "Show all",
+  clearFilters: "Reset",
+  showFilteredCount: (count) => `Show ${count} muzmurs`,
   muzmurCount: (shown, total) =>
     shown === total ? `${total} muzmurs` : `${shown} of ${total} muzmurs`,
   loadMore: (remaining) => `Load more (${remaining} left)`,
@@ -364,6 +385,9 @@ const en: Strings = {
   repeatOne: "Repeat one",
   autoNext: "Auto-next",
   speedLabel: "Playback speed",
+  volumeLabel: "Volume",
+  mute: "Mute",
+  unmute: "Unmute",
   nowPlaying: "Now Playing",
   closePlayer: "Close player",
   openPlayer: "Open full player",
@@ -419,6 +443,7 @@ const en: Strings = {
   profileNameOptional: "Optional — saved only on this phone",
   profileSaved: "Saved",
   greeting: (name) => `Selam, ${name}`,
+  greetingEyebrow: "Selam",
   appearanceSection: "Appearance",
   reduceTransparency: "Reduce transparency",
   reorder: "Reorder",
@@ -558,6 +583,19 @@ const en: Strings = {
   adminRemoveKey: "Remove admin key",
   confirmRemoveAdminKey: "Remove the stored GitHub token from this phone? Admin controls will be hidden immediately.",
   audioRepoWarning: (sizeMB) => `Audio repository has reached ${sizeMB.toFixed(1)} MB (850 MB warning). Plan a new audio repository before reaching GitHub Pages’ 1 GB limit.`,
+  audioStashTitle: "Audio stash repositories",
+  audioStashHint: "Add extra GitHub repositories for audio storage. Saved in the main repo so every admin shares the same list, while older recordings keep playing from their original repository.",
+  audioStashMainRepo: "Main repository (public/audio)",
+  audioStashActiveBadge: "Active",
+  audioStashSetActive: "Use for uploads",
+  audioStashRemove: "Remove",
+  audioStashAddTitle: "Add audio repository",
+  audioStashAddBtn: "Add & use",
+  audioStashAdding: "Verifying & saving…",
+  audioStashSaving: "Saving…",
+  audioStashNoAccess: "Token has no access",
+  audioStashSizeLabel: (sizeMB) => `${sizeMB.toFixed(1)} MB / 1000 MB`,
+  confirmRemoveAudioStash: (repo) => `Remove ${repo} from the audio stash list?\n\nExisting recordings in that repository will still play normally; this only stops new uploads from targeting it.`,
   publishToGitHub: "Publish to GitHub",
   publishing: "Publishing…",
   publishStageChecking: "Checking GitHub for newer changes…",
@@ -579,6 +617,8 @@ const en: Strings = {
   pasteFromApp: "Paste text",
   scanPanelTitle: "Scan photo (Amharic & Ge'ez)",
   scanDraftOnlyNote: "Result is saved as a local draft only — never published automatically.",
+  scanCameraWarning: "Note: Camera scanning is less reliable and usually needs more manual editing. Use clear, well-lit photos or paste text when available.",
+  fullscreenEdit: "Full-screen edit",
   scanTakePhoto: "Camera",
   scanChooseGallery: "Gallery",
   scanAddMoreHint: "Add one or more photos of the lyrics page. Rotate or crop before scanning for better accuracy.",
@@ -656,7 +696,8 @@ const am: Strings = {
   retry: "እንደገና ሞክር",
   noResultsTitle: "የሚመሳሰል መዝሙር አልተገኘም",
   noResultsHint: "ሌላ ቃል ይሞክሩ ወይም ማጣሪያውን ያጽዱ።",
-  clearFilters: "ሁሉንም አሳይ",
+  clearFilters: "ዳግም አስጀምር",
+  showFilteredCount: (count) => `${count} መዝሙሮችን አሳይ`,
   muzmurCount: (shown, total) =>
     shown === total ? `${total} መዝሙሮች` : `${shown} ከ ${total} መዝሙሮች`,
   loadMore: (remaining) => `ተጨማሪ አሳይ (${remaining} ቀሪ)`,
@@ -680,6 +721,9 @@ const am: Strings = {
   repeatOne: "አንዱን ድገም",
   autoNext: "ቀጣይ በራስ-ሰር",
   speedLabel: "የማጫወቻ ፍጥነት",
+  volumeLabel: "የድምፅ መጠን",
+  mute: "ድምፅ ዝጋ",
+  unmute: "ድምፅ ክፈት",
   nowPlaying: "አሁን በመጫወት ላይ",
   closePlayer: "ማጫወቻውን ዝጋ",
   openPlayer: "ሙሉ ማጫወቻ ክፈት",
@@ -735,6 +779,7 @@ const am: Strings = {
   profileNameOptional: "አማራጭ — በዚህ ስልክ ላይ ብቻ ይቀመጣል",
   profileSaved: "ተቀምጧል",
   greeting: (name) => `ሰላም፣ ${name}`,
+  greetingEyebrow: "ሰላም",
   appearanceSection: "ገጽታ",
   reduceTransparency: "ግልጽነት ቀንስ",
   reorder: "ቅደም ተከተል",
@@ -874,6 +919,19 @@ const am: Strings = {
   adminRemoveKey: "የአስተዳዳሪ ቁልፍ አጥፋ",
   confirmRemoveAdminKey: "በዚህ ስልክ ላይ የተቀመጠው የGitHub ቶከን ይጥፋ? የአስተዳዳሪ መቆጣጠሪያዎች ወዲያውኑ ይደበቃሉ።",
   audioRepoWarning: (sizeMB) => `የድምፅ ሪፖዚቶሪ መጠን ${sizeMB.toFixed(1)} MB ደርሷል (የ850 MB ማስጠንቀቂያ)። ከ1 GB ገደብ በፊት አዲስ የድምፅ ሪፖዚቶሪ ያዘጋጁ።`,
+  audioStashTitle: "የድምፅ ማከማቻ ሪፖዚቶሪዎች",
+  audioStashHint: "ለድምፅ ማከማቻ ተጨማሪ የGitHub ሪፖዚቶሪዎችን ያክሉ። በዋናው ሪፖዚቶሪ ውስጥ ስለሚቀመጥ ሁሉም አስተዳዳሪዎች ተመሳሳይ ዝርዝር ይጋራሉ፤ የቆዩ ድምፆችም ከመጀመሪያው ሪፖዚቶሪ መጫወታቸውን ይቀጥላሉ።",
+  audioStashMainRepo: "ዋና ሪፖዚቶሪ (public/audio)",
+  audioStashActiveBadge: "ንቁ",
+  audioStashSetActive: "ለመስቀል ተጠቀም",
+  audioStashRemove: "አስወግድ",
+  audioStashAddTitle: "የድምፅ ሪፖዚቶሪ አክል",
+  audioStashAddBtn: "አክልና ተጠቀም",
+  audioStashAdding: "በማረጋገጥና በማስቀመጥ ላይ…",
+  audioStashSaving: "በማስቀመጥ ላይ…",
+  audioStashNoAccess: "ቶከኑ ፈቃድ የለውም",
+  audioStashSizeLabel: (sizeMB) => `${sizeMB.toFixed(1)} MB / 1000 MB`,
+  confirmRemoveAudioStash: (repo) => `${repo} ከድምፅ ማከማቻ ዝርዝር ይወገድ?\n\nበዚያ ሪፖዚቶሪ ውስጥ ያሉ የቆዩ ድምፆች መጫወታቸውን ይቀጥላሉ፤ አዳዲስ ድምፆች ብቻ ወደዚያ አይሰቀሉም።`,
   publishToGitHub: "ወደ GitHub አትም",
   publishing: "በማተም ላይ…",
   publishStageChecking: "አዳዲስ ለውጦችን ከGitHub በማረጋገጥ ላይ…",
@@ -895,6 +953,8 @@ const am: Strings = {
   pasteFromApp: "ጽሑፍ ለጥፍ",
   scanPanelTitle: "ፎቶ ስካን (አማርኛ እና ግዕዝ)",
   scanDraftOnlyNote: "ውጤቱ በዚህ ስልክ ላይ እንደ ረቂቅ ብቻ ይቀመጣል — በራስ-ሰር አይታተምም።",
+  scanCameraWarning: "ማሳሰቢያ፦ በካሜራ መቃኘት አስተማማኝነቱ አነስተኛ ሲሆን ብዙ የእጅ ማስተካከያ ያስፈልገዋል። ግልጽ ብርሃን ያለው ፎቶ ይጠቀሙ ወይም ከቻሉ ጽሑፉን ይለጥፉ።",
+  fullscreenEdit: "ሙሉ ስክሪን አርትዕ",
   scanTakePhoto: "ካሜራ",
   scanChooseGallery: "ጋለሪ",
   scanAddMoreHint: "አንድ ወይም ከዚያ በላይ የግጥም ፎቶዎችን ያክሉ። ለተሻለ ውጤት ከማንበብዎ በፊት ያዙሩ ወይም ይቁረጡ።",

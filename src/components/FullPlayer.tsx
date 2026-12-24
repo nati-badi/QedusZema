@@ -1,9 +1,33 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Strings } from "../i18n";
 import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+
+const WAVE_BAR_COUNT = 36;
+const VOLUME_STEPS = 10;
+
+function generateWaveform(seed: string): number[] {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const bars: number[] = [];
+  for (let i = 0; i < WAVE_BAR_COUNT; i++) {
+    hash ^= hash << 13;
+    hash ^= hash >>> 17;
+    hash ^= hash << 5;
+    const rand = ((hash >>> 0) % 1000) / 1000;
+    // Gentle arch envelope so ends taper subtly like a real track
+    const pos = i / (WAVE_BAR_COUNT - 1);
+    const envelope = 0.65 + 0.35 * Math.sin(pos * Math.PI);
+    const h = Math.round((26 + rand * 74) * envelope);
+    bars.push(Math.max(24, Math.min(100, h)));
+  }
+  return bars;
+}
 
 interface FullPlayerProps {
   t: Strings;
@@ -22,6 +46,13 @@ export function FullPlayer({
 }: FullPlayerProps) {
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [draggingSeek, setDraggingSeek] = useState(false);
+  const [draggingVol, setDraggingVol] = useState(false);
+  const waveRef = useRef<HTMLDivElement | null>(null);
+  const volRef = useRef<HTMLDivElement | null>(null);
+
+  const trackId = player.currentTrack?.versionId ?? "";
+  const waveBars = useMemo(() => generateWaveform(trackId), [trackId]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -50,7 +81,31 @@ export function FullPlayer({
     repeatMode,
     autoNext,
     speed,
+    volume,
+    isMuted,
   } = player;
+
+  const effectiveVolume = isMuted ? 0 : volume;
+  const activeVolSteps = Math.round(effectiveVolume * VOLUME_STEPS);
+  const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+  const headIndex = duration > 0 ? Math.min(WAVE_BAR_COUNT - 1, Math.floor(progressRatio * WAVE_BAR_COUNT)) : -1;
+
+  const seekFromClientX = (clientX: number) => {
+    const el = waveRef.current;
+    if (!el || duration <= 0) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    player.seekTo(ratio * duration);
+  };
+
+  const volumeFromClientX = (clientX: number) => {
+    const el = volRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const stepped = Math.round(ratio * VOLUME_STEPS) / VOLUME_STEPS;
+    player.setVolume(stepped);
+  };
 
   const repeatLabel =
     repeatMode === "one"
@@ -166,20 +221,58 @@ export function FullPlayer({
         )}
 
         <div class="seek-section">
-          <input
-            type="range"
-            class="seek-slider"
-            min={0}
-            max={duration > 0 ? duration : 100}
-            step={0.5}
-            value={Math.min(currentTime, duration || 100)}
-            disabled={duration <= 0}
+          <div
+            ref={waveRef}
+            class={`waveform-slider ${duration <= 0 ? "disabled" : ""} ${draggingSeek ? "dragging" : ""}`}
+            role="slider"
+            tabIndex={duration > 0 ? 0 : -1}
             aria-label={t.seekBar}
-            onInput={(e) => {
-              const val = Number(e.currentTarget.value);
-              if (Number.isFinite(val)) player.seekTo(val);
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration)}
+            aria-valuenow={Math.round(currentTime)}
+            aria-disabled={duration <= 0}
+            onPointerDown={(e) => {
+              if (duration <= 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDraggingSeek(true);
+              seekFromClientX(e.clientX);
             }}
-          />
+            onPointerMove={(e) => {
+              if (!draggingSeek) return;
+              seekFromClientX(e.clientX);
+            }}
+            onPointerUp={() => setDraggingSeek(false)}
+            onPointerCancel={() => setDraggingSeek(false)}
+            onKeyDown={(e) => {
+              if (duration <= 0) return;
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                player.seekBy(5);
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                player.seekBy(-5);
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                player.seekTo(0);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                player.seekTo(duration);
+              }
+            }}
+          >
+            {waveBars.map((height, idx) => {
+              const isHead = idx === headIndex;
+              const isPlayed = headIndex >= 0 && idx < headIndex;
+              return (
+                <span
+                  key={idx}
+                  class={`waveform-bar ${isPlayed ? "played" : ""} ${isHead ? "head" : ""}`}
+                  style={{ height: `${isHead ? 100 : height}%` }}
+                  aria-hidden="true"
+                />
+              );
+            })}
+          </div>
           <div class="seek-times">
             <span>{formatTime(currentTime)}</span>
             <span>{formatTime(duration)}</span>
@@ -270,6 +363,77 @@ export function FullPlayer({
           >
             <span>{speed}x</span>
           </button>
+        </div>
+
+        <div class="volume-row">
+          <button
+            type="button"
+            class="volume-btn"
+            onClick={player.toggleMute}
+            aria-label={isMuted || volume === 0 ? t.unmute : t.mute}
+          >
+            {isMuted || volume === 0 ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            ) : volume < 0.5 ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            )}
+          </button>
+
+          <div
+            ref={volRef}
+            class={`volume-steps ${draggingVol ? "dragging" : ""}`}
+            role="slider"
+            tabIndex={0}
+            aria-label={t.volumeLabel}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(effectiveVolume * 100)}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDraggingVol(true);
+              volumeFromClientX(e.clientX);
+            }}
+            onPointerMove={(e) => {
+              if (!draggingVol) return;
+              volumeFromClientX(e.clientX);
+            }}
+            onPointerUp={() => setDraggingVol(false)}
+            onPointerCancel={() => setDraggingVol(false)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                e.preventDefault();
+                player.setVolume(Math.min(1, Math.round((effectiveVolume + 0.1) * 10) / 10));
+              } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                e.preventDefault();
+                player.setVolume(Math.max(0, Math.round((effectiveVolume - 0.1) * 10) / 10));
+              }
+            }}
+          >
+            {Array.from({ length: VOLUME_STEPS }, (_, i) => (
+              <span
+                key={i}
+                class={`volume-step ${i < activeVolSteps ? "active" : ""}`}
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+
+          <span class="volume-pct" aria-hidden="true">
+            {Math.round(effectiveVolume * 100)}%
+          </span>
         </div>
       </div>
 

@@ -1,5 +1,8 @@
 import type {
   AdminConfig,
+  AudioRepoEntry,
+  AudioReposManifest,
+  AudioRepoWithStatus,
   Muzmur,
   MuzmurDraft,
   PublishProgress,
@@ -15,6 +18,58 @@ export const DEFAULT_GITHUB_REPO = "nati-badi/QedusZema";
 export const DEFAULT_GITHUB_BRANCH = "main";
 export const AUDIO_REPO_WARN_MB = 850;
 export const AUDIO_REPO_WARN_BYTES = AUDIO_REPO_WARN_MB * 1024 * 1024;
+export const AUDIO_REPOS_MANIFEST_PATH = "content/audio-repos.json";
+
+export function defaultAudioBaseUrl(owner: string, repo: string): string {
+  return `https://${owner}.github.io/${repo}/audio/`;
+}
+
+function normalizeBaseUrl(url: string, owner: string, repo: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return defaultAudioBaseUrl(owner, repo);
+  return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+}
+
+function parseAudioReposManifest(raw: string): AudioReposManifest {
+  try {
+    const parsed = JSON.parse(raw) as Partial<AudioReposManifest>;
+    const repos: AudioRepoEntry[] = [];
+    const seen = new Set<string>();
+    if (Array.isArray(parsed.repos)) {
+      for (const item of parsed.repos) {
+        if (!item || typeof item.repo !== "string" || !item.repo.trim()) continue;
+        try {
+          const { owner, repo } = parseRepoSlug(item.repo);
+          const slug = `${owner}/${repo}`;
+          const key = slug.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          repos.push({
+            repo: slug,
+            baseUrl: normalizeBaseUrl(
+              typeof item.baseUrl === "string" ? item.baseUrl : "",
+              owner,
+              repo
+            ),
+            ...(typeof item.branch === "string" && item.branch.trim()
+              ? { branch: item.branch.trim() }
+              : {}),
+          });
+        } catch {
+          // Skip invalid entry
+        }
+      }
+    }
+    const activeRepo =
+      typeof parsed.activeRepo === "string" &&
+      repos.some((r) => r.repo.toLowerCase() === parsed.activeRepo!.toLowerCase())
+        ? repos.find((r) => r.repo.toLowerCase() === parsed.activeRepo!.toLowerCase())!.repo
+        : null;
+    return { activeRepo, repos };
+  } catch {
+    return { activeRepo: null, repos: [] };
+  }
+}
 
 export class ConflictError extends Error {
   constructor(message: string) {
@@ -184,9 +239,13 @@ export interface AudioRepoSizeStatus {
  * Checks the current size of the audio repository (warns at >= 850 MB).
  */
 export async function checkAudioRepoSize(
-  config: AdminConfig
+  config: AdminConfig,
+  repoOverride?: string | null
 ): Promise<AudioRepoSizeStatus> {
-  const targetSlug = config.audioRepo?.trim() || config.repo;
+  const targetSlug =
+    repoOverride === undefined
+      ? config.audioRepo?.trim() || config.repo
+      : repoOverride?.trim() || config.repo;
   const { owner, repo } = parseRepoSlug(targetSlug);
   const res = await ghFetch(config.token, `/repos/${owner}/${repo}`);
   if (!res.ok) {
@@ -199,6 +258,167 @@ export async function checkAudioRepoSize(
     warn: sizeMB >= AUDIO_REPO_WARN_MB,
     repoName: data.full_name,
   };
+}
+
+/**
+ * Verifies that the admin token has write (push) permission on an audio stash repo.
+ */
+export async function verifyAudioRepo(
+  token: string,
+  repoSlug: string,
+  customBaseUrl?: string
+): Promise<{ entry: AudioRepoEntry; sizeMB: number }> {
+  const { owner, repo } = parseRepoSlug(repoSlug);
+  const res = await ghFetch(token, `/repos/${owner}/${repo}`);
+  if (res.status === 404) {
+    throw new Error(
+      `Audio repository "${owner}/${repo}" was not found or this token does not have access to it.`
+    );
+  }
+  if (!res.ok) {
+    throw new Error(
+      `Could not access audio repository "${owner}/${repo}" (HTTP ${res.status}).`
+    );
+  }
+  const data = (await res.json()) as RepoResponse;
+  if (!data.permissions?.push) {
+    throw new Error(
+      `This token does not have write permission on "${data.full_name}". Grant Contents: Read and write to it.`
+    );
+  }
+  const [normOwner, normRepo] = data.full_name.split("/");
+  const sizeMB = Math.round(((data.size || 0) / 1024) * 10) / 10;
+  return {
+    entry: {
+      repo: data.full_name,
+      baseUrl: normalizeBaseUrl(customBaseUrl || "", normOwner, normRepo),
+      branch: data.default_branch || DEFAULT_GITHUB_BRANCH,
+    },
+    sizeMB,
+  };
+}
+
+export interface AudioReposStatusResult {
+  manifest: AudioReposManifest;
+  repos: AudioRepoWithStatus[];
+  mainRepoSizeMB: number | null;
+  activeSizeMB: number | null;
+}
+
+/**
+ * Reads content/audio-repos.json from the main repo and checks the size of each audio stash repo
+ * (plus the main repo).
+ */
+export async function fetchAudioReposStatus(
+  config: AdminConfig
+): Promise<AudioReposStatusResult> {
+  const { owner, repo } = parseRepoSlug(config.repo);
+
+  // Fetch main repo size and content/audio-repos.json in parallel
+  const [mainRes, manifestRes] = await Promise.all([
+    ghFetch(config.token, `/repos/${owner}/${repo}`),
+    ghFetch(
+      config.token,
+      `/repos/${owner}/${repo}/contents/${AUDIO_REPOS_MANIFEST_PATH}?ref=${encodeURIComponent(config.branch)}`
+    ),
+  ]);
+
+  let mainRepoSizeMB: number | null = null;
+  if (mainRes.ok) {
+    const mainData = (await mainRes.json()) as RepoResponse;
+    mainRepoSizeMB = Math.round(((mainData.size || 0) / 1024) * 10) / 10;
+  }
+
+  let manifest: AudioReposManifest = { activeRepo: null, repos: [] };
+  if (manifestRes.ok) {
+    const fileData = (await manifestRes.json()) as {
+      content?: string;
+      encoding?: string;
+    };
+    if (fileData.content) {
+      const cleaned = fileData.content.replace(/\s+/g, "");
+      const binary = atob(cleaned);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const raw = new TextDecoder("utf-8").decode(bytes);
+      manifest = parseAudioReposManifest(raw);
+    }
+  } else if (config.audioRepo?.trim() && config.audioRepo.trim() !== config.repo) {
+    // Legacy single-repo fallback when no manifest exists yet
+    try {
+      const parsed = parseRepoSlug(config.audioRepo);
+      const slug = `${parsed.owner}/${parsed.repo}`;
+      manifest = {
+        activeRepo: slug,
+        repos: [
+          {
+            repo: slug,
+            baseUrl: normalizeBaseUrl(config.audioBaseUrl || "", parsed.owner, parsed.repo),
+          },
+        ],
+      };
+    } catch {
+      // ignore invalid legacy slug
+    }
+  }
+
+  const repos: AudioRepoWithStatus[] = await Promise.all(
+    manifest.repos.map(async (entry) => {
+      try {
+        const parsed = parseRepoSlug(entry.repo);
+        const r = await ghFetch(config.token, `/repos/${parsed.owner}/${parsed.repo}`);
+        if (!r.ok) {
+          return { ...entry, sizeMB: null, warn: false, accessible: false };
+        }
+        const d = (await r.json()) as RepoResponse;
+        const sizeMB = Math.round(((d.size || 0) / 1024) * 10) / 10;
+        return {
+          ...entry,
+          sizeMB,
+          warn: sizeMB >= AUDIO_REPO_WARN_MB,
+          accessible: Boolean(d.permissions?.push),
+        };
+      } catch {
+        return { ...entry, sizeMB: null, warn: false, accessible: false };
+      }
+    })
+  );
+
+  let activeSizeMB: number | null = mainRepoSizeMB;
+  if (manifest.activeRepo) {
+    const active = repos.find(
+      (r) => r.repo.toLowerCase() === manifest.activeRepo!.toLowerCase()
+    );
+    if (active && active.sizeMB !== null) {
+      activeSizeMB = active.sizeMB;
+    }
+  }
+
+  return { manifest, repos, mainRepoSizeMB, activeSizeMB };
+}
+
+/**
+ * Commits content/audio-repos.json to the main repository so all admins share the same audio stash list.
+ */
+export async function saveAudioReposManifest(
+  config: AdminConfig,
+  manifest: AudioReposManifest,
+  commitMessage: string
+): Promise<void> {
+  const { owner, repo } = parseRepoSlug(config.repo);
+  const snapshot = await fetchBranchSnapshot(config.token, owner, repo, config.branch);
+  const content = JSON.stringify(manifest, null, 2) + "\n";
+  const blobSha = await createGitBlob(config.token, owner, repo, utf8ToBase64(content));
+  await commitTreeAtomically({
+    token: config.token,
+    owner,
+    repo,
+    branch: config.branch,
+    headCommitSha: snapshot.headCommitSha,
+    baseTreeSha: snapshot.baseTreeSha,
+    changes: [{ path: AUDIO_REPOS_MANIFEST_PATH, sha: blobSha }],
+    message: commitMessage,
+  });
 }
 
 interface GitTreeEntry {
@@ -578,20 +798,61 @@ export async function publishDraftToGitHub(params: {
   onProgress?.({ stage: "uploading", percent: 78 });
 
   const treeChanges: TreeChange[] = [];
+
+  // Resolve active audio stash repo from shared content/audio-repos.json (or legacy config.audioRepo)
+  let activeAudioEntry: AudioRepoEntry | null = null;
+  const audioReposBlob = treeByPath.get(AUDIO_REPOS_MANIFEST_PATH);
+  if (audioReposBlob) {
+    try {
+      const rawManifest = await fetchBlobUtf8(
+        config.token,
+        owner,
+        repo,
+        audioReposBlob.sha
+      );
+      const manifest = parseAudioReposManifest(rawManifest);
+      if (manifest.activeRepo) {
+        activeAudioEntry =
+          manifest.repos.find(
+            (r) => r.repo.toLowerCase() === manifest.activeRepo!.toLowerCase()
+          ) ?? null;
+      }
+    } catch {
+      activeAudioEntry = null;
+    }
+  } else if (
+    config.audioRepo &&
+    config.audioRepo.trim() &&
+    config.audioRepo.trim() !== config.repo
+  ) {
+    const parsed = parseRepoSlug(config.audioRepo);
+    activeAudioEntry = {
+      repo: `${parsed.owner}/${parsed.repo}`,
+      baseUrl: normalizeBaseUrl(
+        config.audioBaseUrl || "",
+        parsed.owner,
+        parsed.repo
+      ),
+      branch: DEFAULT_GITHUB_BRANCH,
+    };
+  }
+
   const useSeparateAudioRepo = Boolean(
-    config.audioRepo && config.audioRepo.trim() && config.audioRepo.trim() !== config.repo
+    activeAudioEntry && activeAudioEntry.repo.toLowerCase() !== config.repo.toLowerCase()
   );
 
   // If separate audio repo is configured, upload audio there first and update content/audio-index.json
   let externalAudioIndex: Record<string, { url: string; size: number; hash: string }> | null =
     null;
 
-  if (useSeparateAudioRepo && config.audioRepo) {
-    const audioParsed = parseRepoSlug(config.audioRepo);
-    const audioBaseUrl = (
-      config.audioBaseUrl?.trim() ||
-      `https://${audioParsed.owner}.github.io/${audioParsed.repo}/audio/`
-    ).replace(/\/?$/, "/");
+  if (useSeparateAudioRepo && activeAudioEntry) {
+    const audioParsed = parseRepoSlug(activeAudioEntry.repo);
+    const audioBranch = activeAudioEntry.branch?.trim() || DEFAULT_GITHUB_BRANCH;
+    const audioBaseUrl = normalizeBaseUrl(
+      activeAudioEntry.baseUrl,
+      audioParsed.owner,
+      audioParsed.repo
+    );
 
     // Load existing content/audio-index.json if present
     const indexEntry = treeByPath.get("content/audio-index.json");
@@ -611,7 +872,7 @@ export async function publishDraftToGitHub(params: {
         config.token,
         audioParsed.owner,
         audioParsed.repo,
-        DEFAULT_GITHUB_BRANCH
+        audioBranch
       );
       const audioTreeChanges: TreeChange[] = [];
       for (const [verId, audioData] of compressedAudioMap.entries()) {
@@ -632,7 +893,7 @@ export async function publishDraftToGitHub(params: {
         token: config.token,
         owner: audioParsed.owner,
         repo: audioParsed.repo,
-        branch: DEFAULT_GITHUB_BRANCH,
+        branch: audioBranch,
         headCommitSha: audioSnap.headCommitSha,
         baseTreeSha: audioSnap.baseTreeSha,
         changes: audioTreeChanges,

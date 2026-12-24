@@ -17,6 +17,7 @@ interface ActionSheetProps {
   title: string;
   subtitle?: string;
   closeLabel: string;
+  hideCloseButton?: boolean;
   onClose: () => void;
   items?: ActionSheetItem[];
   dangerItems?: ActionSheetItem[];
@@ -28,6 +29,7 @@ export function ActionSheet({
   title,
   subtitle,
   closeLabel,
+  hideCloseButton = true,
   onClose,
   items = [],
   dangerItems = [],
@@ -61,26 +63,28 @@ export function ActionSheet({
             <h3 class="modal-sheet-title">{title}</h3>
             {subtitle && <p class="action-sheet-subtitle">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            class="sheet-icon-btn"
-            onClick={onClose}
-            aria-label={closeLabel}
-          >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              aria-hidden="true"
+          {!hideCloseButton && (
+            <button
+              type="button"
+              class="sheet-icon-btn"
+              onClick={onClose}
+              aria-label={closeLabel}
             >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          )}
         </div>
 
         {children}

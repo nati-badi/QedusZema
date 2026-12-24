@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { AdminConfig } from "../types";
+import type {
+  AdminConfig,
+  AudioReposManifest,
+  AudioRepoWithStatus,
+} from "../types";
 import { getMeta, setMeta } from "../utils/db";
 import {
   AUDIO_REPO_WARN_MB,
-  checkAudioRepoSize,
+  fetchAudioReposStatus,
+  saveAudioReposManifest,
+  verifyAudioRepo,
   verifyGitHubToken,
 } from "../utils/githubPublish";
 
@@ -15,6 +21,10 @@ export interface AdminState {
   config: AdminConfig | null;
   audioRepoSizeMB: number | null;
   audioRepoWarning: boolean;
+  mainRepoSizeMB: number | null;
+  audioRepos: AudioRepoWithStatus[];
+  activeAudioRepo: string | null;
+  audioReposLoading: boolean;
   verifyAndUnlock: (params: {
     token: string;
     repo: string;
@@ -25,12 +35,27 @@ export interface AdminState {
   removeAdminKey: () => Promise<void>;
   refreshAudioRepoSize: () => Promise<void>;
   setAudioRepoSize: (sizeMB: number) => void;
+  addAudioRepo: (params: {
+    repo: string;
+    baseUrl?: string;
+    makeActive?: boolean;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  setActiveAudioRepo: (
+    repoSlug: string | null
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  removeAudioRepo: (
+    repoSlug: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export function useAdmin(isOnline: boolean): AdminState {
   const [ready, setReady] = useState(false);
   const [config, setConfig] = useState<AdminConfig | null>(null);
   const [audioRepoSizeMB, setAudioRepoSizeMB] = useState<number | null>(null);
+  const [mainRepoSizeMB, setMainRepoSizeMB] = useState<number | null>(null);
+  const [audioRepos, setAudioRepos] = useState<AudioRepoWithStatus[]>([]);
+  const [activeAudioRepo, setActiveAudioRepoState] = useState<string | null>(null);
+  const [audioReposLoading, setAudioReposLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,11 +76,17 @@ export function useAdmin(isOnline: boolean): AdminState {
 
   const refreshAudioRepoSize = useCallback(async () => {
     if (!config || !isOnline) return;
+    setAudioReposLoading(true);
     try {
-      const status = await checkAudioRepoSize(config);
-      setAudioRepoSizeMB(status.sizeMB);
+      const status = await fetchAudioReposStatus(config);
+      setAudioRepos(status.repos);
+      setActiveAudioRepoState(status.manifest.activeRepo);
+      setMainRepoSizeMB(status.mainRepoSizeMB);
+      setAudioRepoSizeMB(status.activeSizeMB);
     } catch {
       // Non-fatal
+    } finally {
+      setAudioReposLoading(false);
     }
   }, [config, isOnline]);
 
@@ -107,10 +138,177 @@ export function useAdmin(isOnline: boolean): AdminState {
     []
   );
 
+  const addAudioRepo = useCallback(
+    async (params: {
+      repo: string;
+      baseUrl?: string;
+      makeActive?: boolean;
+    }): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!config) return { ok: false, error: "Admin is not unlocked." };
+      try {
+        const { entry, sizeMB } = await verifyAudioRepo(
+          config.token,
+          params.repo,
+          params.baseUrl
+        );
+        if (entry.repo.toLowerCase() === config.repo.toLowerCase()) {
+          return {
+            ok: false,
+            error: "That is already your main repository. Select it directly above.",
+          };
+        }
+
+        const existing = audioRepos.map((r) => ({
+          repo: r.repo,
+          baseUrl: r.baseUrl,
+          ...(r.branch ? { branch: r.branch } : {}),
+        }));
+        const filtered = existing.filter(
+          (r) => r.repo.toLowerCase() !== entry.repo.toLowerCase()
+        );
+        const nextRepos = [...filtered, entry];
+        const nextActive =
+          params.makeActive !== false ? entry.repo : activeAudioRepo;
+        const manifest: AudioReposManifest = {
+          activeRepo: nextActive,
+          repos: nextRepos,
+        };
+
+        await saveAudioReposManifest(
+          config,
+          manifest,
+          `Add audio stash repository: ${entry.repo}`
+        );
+
+        const nextWithStatus: AudioRepoWithStatus[] = [
+          ...audioRepos.filter(
+            (r) => r.repo.toLowerCase() !== entry.repo.toLowerCase()
+          ),
+          {
+            ...entry,
+            sizeMB,
+            warn: sizeMB >= AUDIO_REPO_WARN_MB,
+            accessible: true,
+          },
+        ];
+        setAudioRepos(nextWithStatus);
+        setActiveAudioRepoState(nextActive);
+        if (nextActive === entry.repo) {
+          setAudioRepoSizeMB(sizeMB);
+        }
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Could not add audio repository.",
+        };
+      }
+    },
+    [config, audioRepos, activeAudioRepo]
+  );
+
+  const setActiveAudioRepo = useCallback(
+    async (
+      repoSlug: string | null
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!config) return { ok: false, error: "Admin is not unlocked." };
+      try {
+        const manifest: AudioReposManifest = {
+          activeRepo: repoSlug,
+          repos: audioRepos.map((r) => ({
+            repo: r.repo,
+            baseUrl: r.baseUrl,
+            ...(r.branch ? { branch: r.branch } : {}),
+          })),
+        };
+        await saveAudioReposManifest(
+          config,
+          manifest,
+          repoSlug
+            ? `Switch active audio repository to ${repoSlug}`
+            : `Switch active audio repository to main repo`
+        );
+        setActiveAudioRepoState(repoSlug);
+        if (repoSlug) {
+          const found = audioRepos.find(
+            (r) => r.repo.toLowerCase() === repoSlug.toLowerCase()
+          );
+          if (found && found.sizeMB !== null) {
+            setAudioRepoSizeMB(found.sizeMB);
+          }
+        } else if (mainRepoSizeMB !== null) {
+          setAudioRepoSizeMB(mainRepoSizeMB);
+        }
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Could not switch active audio repository.",
+        };
+      }
+    },
+    [config, audioRepos, mainRepoSizeMB]
+  );
+
+  const removeAudioRepo = useCallback(
+    async (
+      repoSlug: string
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!config) return { ok: false, error: "Admin is not unlocked." };
+      try {
+        const remaining = audioRepos.filter(
+          (r) => r.repo.toLowerCase() !== repoSlug.toLowerCase()
+        );
+        const nextActive =
+          activeAudioRepo &&
+          activeAudioRepo.toLowerCase() === repoSlug.toLowerCase()
+            ? null
+            : activeAudioRepo;
+        const manifest: AudioReposManifest = {
+          activeRepo: nextActive,
+          repos: remaining.map((r) => ({
+            repo: r.repo,
+            baseUrl: r.baseUrl,
+            ...(r.branch ? { branch: r.branch } : {}),
+          })),
+        };
+        await saveAudioReposManifest(
+          config,
+          manifest,
+          `Remove audio stash repository: ${repoSlug}`
+        );
+        setAudioRepos(remaining);
+        setActiveAudioRepoState(nextActive);
+        if (nextActive === null && mainRepoSizeMB !== null) {
+          setAudioRepoSizeMB(mainRepoSizeMB);
+        }
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Could not remove audio repository.",
+        };
+      }
+    },
+    [config, audioRepos, activeAudioRepo, mainRepoSizeMB]
+  );
+
   const removeAdminKey = useCallback(async () => {
     await setMeta(META_ADMIN_CONFIG, null);
     setConfig(null);
     setAudioRepoSizeMB(null);
+    setMainRepoSizeMB(null);
+    setAudioRepos([]);
+    setActiveAudioRepoState(null);
   }, []);
 
   const setAudioRepoSize = useCallback((sizeMB: number) => {
@@ -124,9 +322,16 @@ export function useAdmin(isOnline: boolean): AdminState {
     audioRepoSizeMB,
     audioRepoWarning:
       audioRepoSizeMB !== null && audioRepoSizeMB >= AUDIO_REPO_WARN_MB,
+    mainRepoSizeMB,
+    audioRepos,
+    activeAudioRepo,
+    audioReposLoading,
     verifyAndUnlock,
     removeAdminKey,
     refreshAudioRepoSize,
     setAudioRepoSize,
+    addAudioRepo,
+    setActiveAudioRepo,
+    removeAudioRepo,
   };
 }

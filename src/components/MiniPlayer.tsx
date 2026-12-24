@@ -33,84 +33,86 @@ export function MiniPlayer({ t, player, onExpand }: MiniPlayerProps) {
 
   return (
     <aside class="mini-player" aria-label={t.nowPlaying}>
-      <div class="mini-player-progress" aria-hidden="true">
-        <div
-          class="mini-player-progress-fill"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      <div class="mini-player-inner">
-        <button
-          type="button"
-          class="mini-player-info"
-          onClick={onExpand}
-          aria-label={t.openPlayer}
-        >
-          <span class="mini-player-title">
-            {currentTrack.title}
-            {currentTrack.versionLabel && (
-              <span class="version-badge version-badge-inline">
-                {currentTrack.versionLabel}
+      <div class="mini-player-card">
+        <div class="mini-player-inner">
+          <button
+            type="button"
+            class="mini-player-info"
+            onClick={onExpand}
+            aria-label={t.openPlayer}
+          >
+            <span class="mini-player-title">
+              {currentTrack.title}
+              {currentTrack.versionLabel && (
+                <span class="version-badge version-badge-inline">
+                  {currentTrack.versionLabel}
+                </span>
+              )}
+            </span>
+            {error && (
+              <span class="mini-player-time mini-player-error">
+                {t.audioError}
               </span>
             )}
-          </span>
-          {error && (
-            <span class="mini-player-time mini-player-error">
-              {t.audioError}
-            </span>
-          )}
-        </button>
-
-        <div class="mini-player-controls">
-          <button
-            type="button"
-            class="mini-play-btn"
-            onClick={player.togglePlayPause}
-            aria-label={isPlaying ? t.pause : t.play}
-          >
-            {isLoading ? (
-              <span class="spinner" aria-hidden="true" />
-            ) : isPlaying ? (
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <rect x="6" y="4" width="4" height="16" rx="1" />
-                <rect x="14" y="4" width="4" height="16" rx="1" />
-              </svg>
-            ) : (
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path d="M8 5.14v14l11-7-11-7z" />
-              </svg>
-            )}
           </button>
 
-          <button
-            type="button"
-            class="mini-next-btn"
-            onClick={player.nextTrack}
-            disabled={!hasNext}
-            aria-label={t.next}
-          >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
+          <div class="mini-player-controls">
+            <button
+              type="button"
+              class="mini-play-btn"
+              onClick={player.togglePlayPause}
+              aria-label={isPlaying ? t.pause : t.play}
             >
-              <path d="M16 6h2v12h-2V6zM6 18l8.5-6L6 6v12z" />
-            </svg>
-          </button>
+              {isLoading ? (
+                <span class="spinner" aria-hidden="true" />
+              ) : isPlaying ? (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                </svg>
+              ) : (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5.14v14l11-7-11-7z" />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
+              class="mini-next-btn"
+              onClick={player.nextTrack}
+              disabled={!hasNext}
+              aria-label={t.next}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M16 6h2v12h-2V6zM6 18l8.5-6L6 6v12z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="mini-player-progress" aria-hidden="true">
+          <div
+            class="mini-player-progress-fill"
+            style={{ width: `${progress}%` }}
+          />
         </div>
       </div>
     </aside>

@@ -5,6 +5,8 @@ import { getAllPlayableTracks } from "../utils/muzmur";
 const STORAGE_REPEAT = "qz_repeat";
 const STORAGE_SPEED = "qz_speed";
 const STORAGE_AUTO_NEXT = "qz_auto_next";
+const STORAGE_VOLUME = "qz_volume";
+const DEFAULT_VOLUME = 0.6;
 const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5];
 
 function resolveAudioUrl(url: string): string {
@@ -40,6 +42,21 @@ function readStoredAutoNext(): boolean {
   }
 }
 
+function readStoredVolume(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_VOLUME);
+    if (raw !== null) {
+      const num = Number(raw);
+      if (Number.isFinite(num) && num >= 0 && num <= 1) {
+        return num;
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_VOLUME;
+}
+
 export interface PlayerState {
   currentTrack: PlayerTrack | null;
   isPlaying: boolean;
@@ -50,6 +67,8 @@ export interface PlayerState {
   repeatMode: RepeatMode;
   autoNext: boolean;
   speed: PlaybackSpeed;
+  volume: number;
+  isMuted: boolean;
   hasPrevious: boolean;
   hasNext: boolean;
   playTrack: (track: PlayerTrack) => void;
@@ -62,6 +81,8 @@ export interface PlayerState {
   cycleRepeat: () => void;
   toggleAutoNext: () => void;
   cycleSpeed: () => void;
+  setVolume: (vol: number) => void;
+  toggleMute: () => void;
   retry: () => void;
 }
 
@@ -70,6 +91,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   if (!audioRef.current && typeof Audio !== "undefined") {
     const el = new Audio();
     el.preload = "metadata";
+    el.volume = readStoredVolume();
     audioRef.current = el;
   }
 
@@ -82,6 +104,11 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
   const [autoNext, setAutoNext] = useState<boolean>(readStoredAutoNext);
   const [speed, setSpeed] = useState<PlaybackSpeed>(readStoredSpeed);
+  const [volume, setVolumeState] = useState<number>(readStoredVolume);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const lastNonZeroVolumeRef = useRef<number>(
+    volume > 0 ? volume : DEFAULT_VOLUME
+  );
   const [customQueueVersionIds, setCustomQueueVersionIds] = useState<string[] | null>(
     null
   );
@@ -157,6 +184,19 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       audioRef.current.playbackRate = speed;
     }
   }, [speed]);
+
+  // Persist and apply volume & mute
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_VOLUME, String(volume));
+    } catch {
+      // Ignore
+    }
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+      audioRef.current.muted = isMuted;
+    }
+  }, [volume, isMuted]);
 
   const loadAndPlay = useCallback((track: PlayerTrack) => {
     const audio = audioRef.current;
@@ -296,6 +336,30 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       return SPEEDS[(idx + 1) % SPEEDS.length];
     });
   }, []);
+
+  const setVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setVolumeState(clamped);
+    if (clamped > 0) {
+      lastNonZeroVolumeRef.current = clamped;
+      setIsMuted(false);
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prevMuted) => {
+      if (prevMuted) {
+        if (volume === 0) {
+          setVolumeState(lastNonZeroVolumeRef.current || DEFAULT_VOLUME);
+        }
+        return false;
+      }
+      if (volume > 0) {
+        lastNonZeroVolumeRef.current = volume;
+      }
+      return true;
+    });
+  }, [volume]);
 
   const retry = useCallback(() => {
     if (currentTrack) {
@@ -504,6 +568,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     repeatMode,
     autoNext,
     speed,
+    volume,
+    isMuted,
     hasPrevious,
     hasNext,
     playTrack,
@@ -516,6 +582,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     cycleRepeat,
     toggleAutoNext,
     cycleSpeed,
+    setVolume,
+    toggleMute,
     retry,
   };
 }

@@ -85,6 +85,58 @@ export function MuzmurEditor({
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // Full-screen distraction-free lyrics edit mode (tracks visualViewport to avoid keyboard overlap)
+  const [fullscreenField, setFullscreenField] = useState<
+    | { kind: "refrain" }
+    | { kind: "verse"; index: number }
+    | { kind: "translation" }
+    | null
+  >(null);
+  const [editingVerseIdx, setEditingVerseIdx] = useState<number | null>(null);
+  const [draggingVerseIdx, setDraggingVerseIdx] = useState<number | null>(null);
+  const draggingVerseIdxRef = useRef<number | null>(null);
+  const verseRowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [viewportStyle, setViewportStyle] = useState<{
+    top: number;
+    height: number;
+  } | null>(null);
+  const fullscreenTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!fullscreenField) {
+      setViewportStyle(null);
+      return;
+    }
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        setViewportStyle({ top: vv.offsetTop, height: vv.height });
+      } else {
+        setViewportStyle({ top: 0, height: window.innerHeight });
+      }
+    };
+    updateViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", updateViewport);
+    vv?.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      fullscreenTextareaRef.current?.focus();
+    }, 30);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      vv?.removeEventListener("resize", updateViewport);
+      vv?.removeEventListener("scroll", updateViewport);
+      window.removeEventListener("resize", updateViewport);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [fullscreenField]);
+
   // Publish state (keeps draft on failure and allows retry)
   const [publishing, setPublishing] = useState(false);
   const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
@@ -231,11 +283,54 @@ export function MuzmurEditor({
       ...v,
       verses: [...v.verses, ""],
     }));
+    setEditingVerseIdx(nextIdx);
     window.requestAnimationFrame(() => {
       const el = verseRefs.current[nextIdx];
       el?.focus();
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
+  };
+
+  const handleVerseDragStart = (vIdx: number, e: PointerEvent) => {
+    if (activeVersion.verses.length < 2) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setEditingVerseIdx(null);
+    draggingVerseIdxRef.current = vIdx;
+    setDraggingVerseIdx(vIdx);
+  };
+
+  const handleVerseDragMove = (e: PointerEvent) => {
+    const currentIdx = draggingVerseIdxRef.current;
+    if (currentIdx === null) return;
+    const pointerY = e.clientY;
+    for (let i = 0; i < activeVersion.verses.length; i++) {
+      if (i === currentIdx) continue;
+      const row = verseRowRefs.current[i];
+      if (!row) continue;
+      const rect = row.getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      if (
+        (i < currentIdx && pointerY < midY) ||
+        (i > currentIdx && pointerY > midY)
+      ) {
+        const targetIdx = i;
+        updateActiveVersion((v) => {
+          const next = [...v.verses];
+          const [moved] = next.splice(currentIdx, 1);
+          next.splice(targetIdx, 0, moved);
+          return { ...v, verses: next };
+        });
+        draggingVerseIdxRef.current = targetIdx;
+        setDraggingVerseIdx(targetIdx);
+        break;
+      }
+    }
+  };
+
+  const handleVerseDragEnd = () => {
+    draggingVerseIdxRef.current = null;
+    setDraggingVerseIdx(null);
   };
 
   const handleManualTranslation = () => {
@@ -664,6 +759,23 @@ export function MuzmurEditor({
   // ===== EDITOR MODE =====
   const editorToolItems: ActionSheetItem[] = [
     {
+      id: "fullscreen",
+      label: t.fullscreenEdit,
+      disabled: publishing,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="21" y1="3" x2="14" y2="10" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+      ),
+      onClick: () => {
+        setToolsMenuOpen(false);
+        setFullscreenField({ kind: "refrain" });
+      },
+    },
+    {
       id: "preview",
       label: t.previewAsStudent,
       disabled: publishing,
@@ -726,7 +838,7 @@ export function MuzmurEditor({
     },
     {
       id: "add-verse",
-      label: `+ ${t.manualVerse}`,
+      label: t.manualVerse,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <line x1="12" y1="5" x2="12" y2="19" />
@@ -759,7 +871,7 @@ export function MuzmurEditor({
     },
     {
       id: "add-version",
-      label: `+ ${t.manualAddVersion}`,
+      label: t.manualAddVersion,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
@@ -1181,47 +1293,27 @@ export function MuzmurEditor({
           </div>
         )}
 
-        <div class="editor-grid-two">
-          <div class="form-field">
-            <label class="field-label" for="editor-melody-input">
-              {t.fieldMelodyLabel}{" "}
-              <span class="optional-tag">({t.optionalTag})</span>
-            </label>
-            <input
-              id="editor-melody-input"
-              type="text"
-              class="text-input"
-              value={activeVersion.melody}
-              onInput={(e) => {
-                const val = e.currentTarget.value;
-                updateActiveVersion((v) => ({ ...v, melody: val }));
-              }}
-              placeholder={t.fieldMelodyPlaceholder}
-            />
+        <div class="form-field">
+          <span class="field-label">{t.fieldLengthLabel}</span>
+          <div class="segmented-control" role="group" aria-label={t.fieldLengthLabel}>
+            {(["auto", "short", "long"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                class={`seg-btn ${activeVersion.lengthOverride === mode ? "active" : ""}`}
+                onClick={() =>
+                  updateActiveVersion((v) => ({ ...v, lengthOverride: mode }))
+                }
+              >
+                {mode === "auto"
+                  ? t.themeAuto
+                  : mode === "short"
+                    ? t.shortLabel
+                    : t.longLabel}
+              </button>
+            ))}
           </div>
-
-          <div class="form-field">
-            <span class="field-label">{t.fieldLengthLabel}</span>
-            <div class="segmented-control" role="group" aria-label={t.fieldLengthLabel}>
-              {(["auto", "short", "long"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  class={`seg-btn ${activeVersion.lengthOverride === mode ? "active" : ""}`}
-                  onClick={() =>
-                    updateActiveVersion((v) => ({ ...v, lengthOverride: mode }))
-                  }
-                >
-                  {mode === "auto"
-                    ? t.themeAuto
-                    : mode === "short"
-                      ? t.shortLabel
-                      : t.longLabel}
-                </button>
-              ))}
-            </div>
-            <span class="field-hint">{autoLengthText}</span>
-          </div>
+          <span class="field-hint">{autoLengthText}</span>
         </div>
 
         {draft.versions.length > 1 && (
@@ -1239,9 +1331,25 @@ export function MuzmurEditor({
 
       {/* Refrain */}
       <section class="editor-card">
-        <label class="field-label" for="editor-refrain-input">
-          {t.fieldRefrainLabel}
-        </label>
+        <div class="editor-section-header">
+          <label class="field-label" for="editor-refrain-input">
+            {t.fieldRefrainLabel}
+          </label>
+          <button
+            type="button"
+            class="icon-mini-btn"
+            aria-label={t.fullscreenEdit}
+            title={t.fullscreenEdit}
+            onClick={() => setFullscreenField({ kind: "refrain" })}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+          </button>
+        </div>
         <textarea
           ref={refrainRef}
           id="editor-refrain-input"
@@ -1256,79 +1364,206 @@ export function MuzmurEditor({
         />
       </section>
 
-      {/* Verses */}
-      {activeVersion.verses.map((verseText, vIdx) => (
-        <section key={vIdx} class="editor-card verse-card">
-          <div class="editor-section-header">
-            <label class="field-label verse-field-label" for={`editor-verse-${vIdx}`}>
-              {t.fieldVerseLabel(vIdx + 1)}
-            </label>
-            <div class="editor-section-actions">
-              {vIdx > 0 && (
-                <button
-                  type="button"
-                  class="icon-mini-btn"
-                  aria-label={t.moveUp}
-                  onClick={() =>
-                    updateActiveVersion((v) => {
-                      const next = [...v.verses];
-                      [next[vIdx - 1], next[vIdx]] = [next[vIdx], next[vIdx - 1]];
-                      return { ...v, verses: next };
-                    })
-                  }
-                >
-                  ↑
-                </button>
-              )}
-              {vIdx < activeVersion.verses.length - 1 && (
-                <button
-                  type="button"
-                  class="icon-mini-btn"
-                  aria-label={t.moveDown}
-                  onClick={() =>
-                    updateActiveVersion((v) => {
-                      const next = [...v.verses];
-                      [next[vIdx + 1], next[vIdx]] = [next[vIdx], next[vIdx + 1]];
-                      return { ...v, verses: next };
-                    })
-                  }
-                >
-                  ↓
-                </button>
-              )}
-              <button
-                type="button"
-                class="danger-link-btn"
-                onClick={() =>
-                  updateActiveVersion((v) => ({
-                    ...v,
-                    verses: v.verses.filter((_, i) => i !== vIdx),
-                  }))
-                }
-              >
-                {t.removeSection}
-              </button>
-            </div>
+      {/* Verses — Option 3: Unified Grouped Sheet with drag-to-reorder & Done lock */}
+      {activeVersion.verses.length > 0 && (
+        <div class="verses-sheet-wrap">
+          <div class="verses-sheet-header">
+            <span class="verses-sheet-count">
+              {t.manualVerse} ({activeVersion.verses.length})
+            </span>
+            <button
+              type="button"
+              class="icon-mini-btn verses-sheet-add-icon"
+              aria-label={t.manualVerse}
+              title={t.manualVerse}
+              onClick={handleManualAddVerse}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
           </div>
-          <textarea
-            ref={(el) => {
-              verseRefs.current[vIdx] = el;
-            }}
-            id={`editor-verse-${vIdx}`}
-            class="text-area"
-            rows={3}
-            value={verseText}
-            onInput={(e) => {
-              const val = e.currentTarget.value;
-              updateActiveVersion((v) => ({
-                ...v,
-                verses: v.verses.map((item, i) => (i === vIdx ? val : item)),
-              }));
-            }}
-            placeholder={t.fieldVersePlaceholder}
-          />
-        </section>
-      ))}
+
+          <section class="verses-grouped-sheet">
+            {activeVersion.verses.map((verseText, vIdx) => {
+              const isEditing = editingVerseIdx === vIdx;
+              const isDragging = draggingVerseIdx === vIdx;
+              const numLabel = String(vIdx + 1).padStart(2, "0");
+              const firstLine =
+                verseText
+                  .split("\n")
+                  .map((l) => l.trim())
+                  .find((l) => l.length > 0) || "";
+
+              return (
+                <div
+                  key={vIdx}
+                  ref={(el) => {
+                    verseRowRefs.current[vIdx] = el;
+                  }}
+                  class={`verse-sheet-row ${isEditing ? "is-editing" : ""} ${isDragging ? "is-dragging" : ""}`}
+                >
+                  {isEditing ? (
+                    <>
+                      <div class="verse-sheet-row-top">
+                        <div class="verse-sheet-left">
+                          <span
+                            class="verse-drag-handle"
+                            role="button"
+                            tabIndex={-1}
+                            aria-label="Drag to reorder"
+                            onPointerDown={(e) => handleVerseDragStart(vIdx, e)}
+                            onPointerMove={handleVerseDragMove}
+                            onPointerUp={handleVerseDragEnd}
+                            onPointerCancel={handleVerseDragEnd}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <circle cx="9" cy="6" r="1.7" />
+                              <circle cx="15" cy="6" r="1.7" />
+                              <circle cx="9" cy="12" r="1.7" />
+                              <circle cx="15" cy="12" r="1.7" />
+                              <circle cx="9" cy="18" r="1.7" />
+                              <circle cx="15" cy="18" r="1.7" />
+                            </svg>
+                          </span>
+                          <label
+                            class="verse-sheet-badge"
+                            for={`editor-verse-${vIdx}`}
+                          >
+                            {numLabel} · አዝ፡-
+                          </label>
+                        </div>
+
+                        <div class="editor-section-actions">
+                          <button
+                            type="button"
+                            class="icon-mini-btn"
+                            aria-label={t.fullscreenEdit}
+                            title={t.fullscreenEdit}
+                            onClick={() =>
+                              setFullscreenField({ kind: "verse", index: vIdx })
+                            }
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="15 3 21 3 21 9" />
+                              <polyline points="9 21 3 21 3 15" />
+                              <line x1="21" y1="3" x2="14" y2="10" />
+                              <line x1="3" y1="21" x2="10" y2="14" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="icon-mini-btn verse-done-btn"
+                            aria-label={t.done}
+                            title={t.done}
+                            onClick={() => setEditingVerseIdx(null)}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="icon-mini-btn verse-trash-btn"
+                            aria-label={t.removeSection}
+                            title={t.removeSection}
+                            onClick={() => {
+                              updateActiveVersion((v) => ({
+                                ...v,
+                                verses: v.verses.filter((_, i) => i !== vIdx),
+                              }));
+                              setEditingVerseIdx(null);
+                            }}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                              <path d="M10 11v6" />
+                              <path d="M14 11v6" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+
+                      <textarea
+                        ref={(el) => {
+                          verseRefs.current[vIdx] = el;
+                        }}
+                        id={`editor-verse-${vIdx}`}
+                        class="text-area verse-sheet-textarea"
+                        rows={3}
+                        value={verseText}
+                        onInput={(e) => {
+                          const val = e.currentTarget.value;
+                          updateActiveVersion((v) => ({
+                            ...v,
+                            verses: v.verses.map((item, i) =>
+                              i === vIdx ? val : item
+                            ),
+                          }));
+                        }}
+                        placeholder={t.fieldVersePlaceholder}
+                      />
+                    </>
+                  ) : (
+                    <div class="verse-sheet-row-top">
+                      <div class="verse-sheet-left verse-sheet-locked-main">
+                        <span
+                          class="verse-drag-handle"
+                          role="button"
+                          tabIndex={-1}
+                          aria-label="Drag to reorder"
+                          onPointerDown={(e) => handleVerseDragStart(vIdx, e)}
+                          onPointerMove={handleVerseDragMove}
+                          onPointerUp={handleVerseDragEnd}
+                          onPointerCancel={handleVerseDragEnd}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="9" cy="6" r="1.7" />
+                            <circle cx="15" cy="6" r="1.7" />
+                            <circle cx="9" cy="12" r="1.7" />
+                            <circle cx="15" cy="12" r="1.7" />
+                            <circle cx="9" cy="18" r="1.7" />
+                            <circle cx="15" cy="18" r="1.7" />
+                          </svg>
+                        </span>
+                        <div class="verse-sheet-preview-col">
+                          <span class="verse-sheet-badge">
+                            {numLabel} · አዝ፡-
+                          </span>
+                          <span
+                            class={`verse-sheet-preview-text ${!firstLine ? "is-empty" : ""}`}
+                          >
+                            {firstLine || t.fieldVersePlaceholder}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        class="icon-mini-btn verse-edit-btn"
+                        aria-label={t.editMuzmur}
+                        title={t.editMuzmur}
+                        onClick={() => {
+                          setEditingVerseIdx(vIdx);
+                          window.requestAnimationFrame(() => {
+                            verseRefs.current[vIdx]?.focus();
+                          });
+                        }}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        </div>
+      )}
 
       {/* Optional Translation */}
       {activeVersion.translationText !== null && (
@@ -1338,15 +1573,31 @@ export function MuzmurEditor({
               {t.fieldTranslationLabel}{" "}
               <span class="optional-tag">({t.optionalTag})</span>
             </label>
-            <button
-              type="button"
-              class="danger-link-btn"
-              onClick={() =>
-                updateActiveVersion((v) => ({ ...v, translationText: null }))
-              }
-            >
-              {t.removeSection}
-            </button>
+            <div class="editor-section-actions">
+              <button
+                type="button"
+                class="icon-mini-btn"
+                aria-label={t.fullscreenEdit}
+                title={t.fullscreenEdit}
+                onClick={() => setFullscreenField({ kind: "translation" })}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="danger-link-btn"
+                onClick={() =>
+                  updateActiveVersion((v) => ({ ...v, translationText: null }))
+                }
+              >
+                {t.removeSection}
+              </button>
+            </div>
           </div>
           <textarea
             ref={translationRef}
@@ -1465,6 +1716,74 @@ export function MuzmurEditor({
         items={editorToolItems}
         dangerItems={editorDangerItems}
       />
+
+      {fullscreenField && (() => {
+        const fsTitle =
+          fullscreenField.kind === "refrain"
+            ? t.fieldRefrainLabel
+            : fullscreenField.kind === "verse"
+              ? t.fieldVerseLabel(fullscreenField.index + 1)
+              : t.fieldTranslationLabel;
+        const fsPlaceholder =
+          fullscreenField.kind === "refrain"
+            ? t.fieldRefrainPlaceholder
+            : fullscreenField.kind === "verse"
+              ? t.fieldVersePlaceholder
+              : t.fieldTranslationPlaceholder;
+        const fsValue =
+          fullscreenField.kind === "refrain"
+            ? activeVersion.refrainText
+            : fullscreenField.kind === "verse"
+              ? activeVersion.verses[fullscreenField.index] ?? ""
+              : activeVersion.translationText ?? "";
+        const handleFsInput = (val: string) => {
+          if (fullscreenField.kind === "refrain") {
+            updateActiveVersion((v) => ({ ...v, refrainText: val }));
+          } else if (fullscreenField.kind === "verse") {
+            const idx = fullscreenField.index;
+            updateActiveVersion((v) => ({
+              ...v,
+              verses: v.verses.map((item, i) => (i === idx ? val : item)),
+            }));
+          } else {
+            updateActiveVersion((v) => ({ ...v, translationText: val }));
+          }
+        };
+        return (
+          <div
+            class="fullscreen-editor-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={fsTitle}
+            style={
+              viewportStyle
+                ? {
+                    top: `${viewportStyle.top}px`,
+                    height: `${viewportStyle.height}px`,
+                  }
+                : undefined
+            }
+          >
+            <div class="fullscreen-editor-bar">
+              <span class="fullscreen-editor-title">{fsTitle}</span>
+              <button
+                type="button"
+                class="primary-btn compact"
+                onClick={() => setFullscreenField(null)}
+              >
+                {t.done}
+              </button>
+            </div>
+            <textarea
+              ref={fullscreenTextareaRef}
+              class="fullscreen-editor-textarea"
+              value={fsValue}
+              onInput={(e) => handleFsInput(e.currentTarget.value)}
+              placeholder={fsPlaceholder}
+            />
+          </div>
+        );
+      })()}
     </main>
     </>
   );
