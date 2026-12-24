@@ -215,9 +215,16 @@ export function App() {
       document.documentElement.setAttribute("data-theme", resolved);
       document.documentElement.style.colorScheme = resolved;
       const themeHex = resolved === "dark" ? "#0B1220" : "#F6FAFD";
-      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
-        meta.setAttribute("content", themeHex);
-      });
+      document.documentElement.style.backgroundColor = themeHex;
+      document.body.style.backgroundColor = themeHex;
+      let meta = document.querySelector('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.setAttribute("name", "theme-color");
+        document.head.appendChild(meta);
+      }
+      meta.removeAttribute("media");
+      meta.setAttribute("content", themeHex);
     };
 
     apply();
