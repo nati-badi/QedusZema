@@ -705,7 +705,7 @@ export async function publishDraftToGitHub(params: {
       const remoteEntry = treeByPath.get(txtPath);
       if (!remoteEntry) {
         throw new ConflictError(
-          `Muzmur ${verId} was deleted on GitHub after you opened it. Your draft is kept safely — review the latest list before publishing.`
+          `Song ${verId} was deleted on GitHub after you opened it. Your draft is kept safely — review the latest list before publishing.`
         );
       }
       const remoteRaw = await fetchBlobUtf8(
@@ -717,7 +717,7 @@ export async function publishDraftToGitHub(params: {
       const remoteFingerprint = normalizeTxtForConflictCheck(remoteRaw);
       if (remoteFingerprint !== baseFingerprint) {
         throw new ConflictError(
-          `Muzmur ${verId} was edited on GitHub after you started this draft. Your draft is kept safely so newer changes are not overwritten.`
+          `Song ${verId} was edited on GitHub after you started this draft. Your draft is kept safely so newer changes are not overwritten.`
         );
       }
     }
@@ -1034,7 +1034,7 @@ export async function deleteMuzmurFromGitHub(params: {
   const { config, muzmur, onProgress } = params;
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
-    throw new Error("You are offline. Connect to the internet to delete this muzmur.");
+    throw new Error("You are offline. Connect to the internet to delete this song.");
   }
 
   onProgress?.({ stage: "checking", percent: 15 });
@@ -1061,7 +1061,7 @@ export async function deleteMuzmurFromGitHub(params: {
     const remoteFingerprint = normalizeTxtForConflictCheck(remoteRaw);
     if (remoteFingerprint !== expectedSnapshot[v.id]) {
       throw new ConflictError(
-        `Muzmur ${v.id} was updated on GitHub after your app loaded it. Refresh the list before deleting so newer changes are not lost.`
+        `Song ${v.id} was updated on GitHub after your app loaded it. Refresh the list before deleting so newer changes are not lost.`
       );
     }
   }
@@ -1090,7 +1090,7 @@ export async function deleteMuzmurFromGitHub(params: {
   }
 
   if (treeChanges.length === 0) {
-    throw new Error("This muzmur is already removed from GitHub.");
+    throw new Error("This song is already removed from GitHub.");
   }
 
   // Persist monotonic next-id counter

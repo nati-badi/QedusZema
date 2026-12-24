@@ -3,13 +3,11 @@ import type {
   CategoryFilter,
   LengthFilter,
   Muzmur,
-  MuzmurVersion,
 } from "../types";
 import type { Strings } from "../i18n";
-import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
 import { normalizeAmharicForSearch } from "../utils/amharic";
-import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { ActionSheet } from "./ActionSheet";
 
 export interface MuzmurListItem {
   muzmur: Muzmur;
@@ -28,16 +26,6 @@ interface MuzmurListProps {
   categoryFilter: CategoryFilter;
   onCategoryFilterChange: (c: CategoryFilter) => void;
   onSelectMuzmur: (m: Muzmur, versionId?: string) => void;
-  isFavorite: (m: Muzmur) => boolean;
-  onToggleFavorite: (m: Muzmur) => void;
-  onPlayVersion: (m: Muzmur, v: MuzmurVersion) => void;
-  onOpenAddToPlaylist: (m: Muzmur, v: MuzmurVersion) => void;
-  downloads: DownloadsState;
-  profileName: string;
-  isAdmin?: boolean;
-  onEditMuzmur?: (m: Muzmur) => void;
-  onMoveMuzmur?: (m: Muzmur) => void;
-  onDeleteMuzmur?: (m: Muzmur) => Promise<void>;
 }
 
 const PAGE_SIZE = 50;
@@ -67,25 +55,11 @@ export function MuzmurList({
   categoryFilter,
   onCategoryFilterChange,
   onSelectMuzmur,
-  isFavorite,
-  onToggleFavorite,
-  onPlayVersion,
-  onOpenAddToPlaylist,
-  downloads,
-  profileName,
-  isAdmin = false,
-  onEditMuzmur,
-  onMoveMuzmur,
-  onDeleteMuzmur,
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const [menuTarget, setMenuTarget] = useState<{
-    muzmur: Muzmur;
-    version: MuzmurVersion;
-  } | null>(null);
 
   // One UI fast-scroll index rail state
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -163,7 +137,6 @@ export function MuzmurList({
     !isSearching &&
     !searchFocused &&
     !filterOpen &&
-    !menuTarget &&
     indexLetters.length >= 2;
 
   const hasMore = visibleCount < orderedItems.length;
@@ -374,152 +347,8 @@ export function MuzmurList({
     categoryOptions.find((c) => c.id === categoryFilter && c.id !== "all")
       ?.label ?? null;
 
-  const buildRowMenu = (): {
-    items: ActionSheetItem[];
-    dangerItems: ActionSheetItem[];
-  } => {
-    if (!menuTarget) return { items: [], dangerItems: [] };
-    const { muzmur, version } = menuTarget;
-    const dlItem = { id: version.id, audio: version.audio };
-    const isDl = downloads.isDownloaded(dlItem);
-    const activeDl = downloads.activeDownloads[version.id];
-
-    const menuItems: ActionSheetItem[] = [];
-
-    if (version.audio) {
-      menuItems.push({
-        id: "play",
-        label: t.play,
-        icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5.14v14l11-7-11-7z" />
-          </svg>
-        ),
-        onClick: () => {
-          onPlayVersion(muzmur, version);
-          setMenuTarget(null);
-        },
-      });
-    }
-
-    menuItems.push({
-      id: "playlist",
-      label: t.addToPlaylist,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      ),
-      onClick: () => {
-        setMenuTarget(null);
-        onOpenAddToPlaylist(muzmur, version);
-      },
-    });
-
-    if (version.audio) {
-      menuItems.push({
-        id: "download",
-        label: activeDl
-          ? t.downloading(Math.round(activeDl.progress * 100))
-          : isDl
-          ? t.removeDownload
-          : t.download,
-        active: isDl,
-        icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-        ),
-        onClick: () => {
-          if (activeDl) {
-            downloads.cancelDownload(version.id);
-          } else if (isDl) {
-            void downloads.deleteDownload(dlItem);
-          } else {
-            void downloads.downloadItem(dlItem);
-          }
-          setMenuTarget(null);
-        },
-      });
-    }
-
-    if (isAdmin && onEditMuzmur) {
-      menuItems.push({
-        id: "edit",
-        label: t.editMuzmur,
-        icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </svg>
-        ),
-        onClick: () => {
-          setMenuTarget(null);
-          onEditMuzmur(muzmur);
-        },
-      });
-    }
-
-    if (isAdmin && onMoveMuzmur) {
-      menuItems.push({
-        id: "move",
-        label: t.moveIntoVersion,
-        icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 3h5v5" />
-            <path d="M4 20L21 3" />
-            <path d="M21 16v5h-5" />
-            <path d="M15 15l6 6" />
-          </svg>
-        ),
-        onClick: () => {
-          setMenuTarget(null);
-          onMoveMuzmur(muzmur);
-        },
-      });
-    }
-
-    const dangerItems: ActionSheetItem[] = [];
-    if (isAdmin && onDeleteMuzmur) {
-      dangerItems.push({
-        id: "delete",
-        label: t.deleteMuzmur,
-        danger: true,
-        icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            <path d="M10 11v6" />
-            <path d="M14 11v6" />
-            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-          </svg>
-        ),
-        onClick: () => {
-          setMenuTarget(null);
-          if (window.confirm(t.confirmDeleteMuzmur(muzmur.title))) {
-            void onDeleteMuzmur(muzmur);
-          }
-        },
-      });
-    }
-
-    return { items: menuItems, dangerItems };
-  };
-
-  const rowMenu = buildRowMenu();
-
   return (
     <main class="page-container">
-      {profileName && (
-        <div class="greeting-block">
-          <span class="greeting-eyebrow">{t.greetingEyebrow}</span>
-          <span class="greeting-name">{profileName}</span>
-        </div>
-      )}
-
       <div class="controls-block">
         <div class={`command-search-card ${searchFocused ? "focused" : ""}`}>
           <div class="command-search-inner">
@@ -581,9 +410,8 @@ export function MuzmurList({
                 <line x1="7" y1="12" x2="17" y2="12" />
                 <line x1="10" y1="18" x2="14" y2="18" />
               </svg>
-              <span>{t.filterButton}</span>
               {activeFilterCount > 0 && (
-                <span class="filter-count-badge">{activeFilterCount}</span>
+                <span class="filter-active-dot" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -679,15 +507,11 @@ export function MuzmurList({
                         aria-hidden="true"
                       >
                         <span class="alpha-section-letter">{group.letter}</span>
-                        <span class="alpha-section-count">
-                          {group.items.length}
-                        </span>
                       </div>
                     )}
                     <ul class="muzmur-group-card" role="list">
                       {group.items.map(
                         ({ muzmur: m, matchedVersionId, previewLine }) => {
-                          const fav = isFavorite(m);
                           const versions = getVersions(m);
                           const hasAudio = versions.some((v) =>
                             Boolean(v.audio)
@@ -696,10 +520,6 @@ export function MuzmurList({
                           const showPreview = Boolean(
                             searchQuery.trim() && previewLine
                           );
-                          const defaultVersion =
-                            (matchedVersionId
-                              ? versions.find((v) => v.id === matchedVersionId)
-                              : null) ?? versions[0];
 
                           return (
                             <li key={m.id} class="muzmur-group-item">
@@ -765,54 +585,6 @@ export function MuzmurList({
                                   </div>
                                 )}
                               </button>
-                              <div class="muzmur-group-actions">
-                                <button
-                                  type="button"
-                                  class={`row-heart-btn ${fav ? "active" : ""}`}
-                                  onClick={() => onToggleFavorite(m)}
-                                  aria-label={
-                                    fav ? t.favoriteRemove : t.favoriteAdd
-                                  }
-                                  aria-pressed={fav}
-                                >
-                                  <svg
-                                    width="19"
-                                    height="19"
-                                    viewBox="0 0 24 24"
-                                    fill={fav ? "currentColor" : "none"}
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                  >
-                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                                  </svg>
-                                </button>
-                                <button
-                                  type="button"
-                                  class="row-more-btn"
-                                  onClick={() =>
-                                    setMenuTarget({
-                                      muzmur: m,
-                                      version: defaultVersion,
-                                    })
-                                  }
-                                  aria-label={`${t.moreActions}: ${m.title}`}
-                                >
-                                  <svg
-                                    width="19"
-                                    height="19"
-                                    viewBox="0 0 24 24"
-                                    fill="currentColor"
-                                    aria-hidden="true"
-                                  >
-                                    <circle cx="5" cy="12" r="2" />
-                                    <circle cx="12" cy="12" r="2" />
-                                    <circle cx="19" cy="12" r="2" />
-                                  </svg>
-                                </button>
-                              </div>
                             </li>
                           );
                         }
@@ -980,16 +752,6 @@ export function MuzmurList({
           </div>
         </div>
       </ActionSheet>
-
-      {/* Row ⋯ Action Sheet */}
-      <ActionSheet
-        isOpen={Boolean(menuTarget)}
-        title={menuTarget?.muzmur.title ?? ""}
-        closeLabel={t.cancel}
-        onClose={() => setMenuTarget(null)}
-        items={rowMenu.items}
-        dangerItems={rowMenu.dangerItems}
-      />
     </main>
   );
 }

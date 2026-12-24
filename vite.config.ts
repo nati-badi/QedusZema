@@ -20,12 +20,12 @@ export default defineConfig({
       manifest: {
         name: "Qedus Zema · ቅዱስ ዜማ",
         short_name: "Qedus Zema",
-        description: "Offline Orthodox muzmur book and audio player for senbet students",
+        description: "Offline Orthodox song book and audio player for senbet students",
         start_url: "./",
         scope: "./",
         display: "standalone",
-        theme_color: "#0B1220",
-        background_color: "#0B1220",
+        theme_color: "#121110",
+        background_color: "#121110",
         icons: [
           {
             src: "icon-192.png",

@@ -47,7 +47,6 @@ import {
   AddToPlaylistSheet,
   type PlaylistSheetTarget,
 } from "./components/AddToPlaylistSheet";
-import { OnboardingTour } from "./components/OnboardingTour";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { FullPlayer } from "./components/FullPlayer";
 import { usePlayer } from "./hooks/usePlayer";
@@ -63,7 +62,6 @@ import {
 const STORAGE_THEME = "qz_theme";
 const STORAGE_LANG = "qz_lang";
 const STORAGE_FONT_SIZE = "qz_font_size";
-const STORAGE_REDUCE_TRANSPARENCY = "qz_reduce_transparency";
 
 interface SelectedRoute {
   id: string;
@@ -116,13 +114,6 @@ export function App() {
     readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
   );
   const [fontSize, setFontSize] = useState<number>(readStoredFontSize);
-  const [reduceTransparency, setReduceTransparency] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_REDUCE_TRANSPARENCY) === "true";
-    } catch {
-      return false;
-    }
-  });
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -252,21 +243,6 @@ export function App() {
   }, [fontSize]);
 
   // Persist & apply reduce transparency setting
-  useEffect(() => {
-    document.documentElement.setAttribute(
-      "data-reduce-transparency",
-      reduceTransparency ? "true" : "false"
-    );
-    try {
-      localStorage.setItem(
-        STORAGE_REDUCE_TRANSPARENCY,
-        reduceTransparency ? "true" : "false"
-      );
-    } catch {
-      // Ignore
-    }
-  }, [reduceTransparency]);
-
   // Sync browser back/forward navigation with hash
   useEffect(() => {
     const onHashChange = () => {
@@ -409,7 +385,7 @@ export function App() {
         schedulePostPublishRefresh();
       } catch (err) {
         setDeleteError(
-          err instanceof Error ? err.message : "Could not delete muzmur."
+          err instanceof Error ? err.message : "Could not delete song."
         );
       } finally {
         setDeletingMuzmur(false);
@@ -803,13 +779,7 @@ export function App() {
           t={t}
           favorites={favoriteMuzmurs}
           onSelectMuzmur={(m) => openMuzmur(m)}
-          onToggleFavorite={toggleMuzmurFavorite}
           onPlayAll={handlePlayAll}
-          onPlayVersion={handlePlayVersion}
-          onOpenAddToPlaylist={(muzmur, version) =>
-            setPlaylistSheetTarget({ muzmur, version })
-          }
-          downloads={downloads}
         />
       ) : activeTab === "playlists" ? (
         <PlaylistsView
@@ -831,19 +801,14 @@ export function App() {
           t={t}
           activeSection={settingsSection}
           onSelectSection={setSettingsSection}
-          profileName={userData.profileName}
-          onSaveProfileName={userData.setProfileName}
           language={language}
           onLanguageChange={setLanguage}
           theme={theme}
           onThemeChange={setTheme}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
-          reduceTransparency={reduceTransparency}
-          onReduceTransparencyChange={setReduceTransparency}
           downloads={downloads}
           isOnline={isOnline}
-          onReplayTour={userData.resetTour}
           admin={admin}
         />
       ) : (
@@ -858,22 +823,6 @@ export function App() {
           categoryFilter={categoryFilter}
           onCategoryFilterChange={setCategoryFilter}
           onSelectMuzmur={openMuzmur}
-          isFavorite={isMuzmurFavorite}
-          onToggleFavorite={toggleMuzmurFavorite}
-          onPlayVersion={handlePlayVersion}
-          onOpenAddToPlaylist={(muzmur, version) =>
-            setPlaylistSheetTarget({ muzmur, version })
-          }
-          downloads={downloads}
-          profileName={userData.profileName}
-          isAdmin={admin.isAdmin}
-          onEditMuzmur={admin.isAdmin ? openEditorForMuzmur : undefined}
-          onMoveMuzmur={
-            admin.isAdmin
-              ? (m) => setMoveSheetState({ open: true, sourceId: m.id })
-              : undefined
-          }
-          onDeleteMuzmur={admin.isAdmin ? handleDeleteMuzmur : undefined}
         />
       )}
 
@@ -919,15 +868,6 @@ export function App() {
         onClose={() => setMoveSheetState({ open: false })}
         onConfirmMove={handleConfirmMoveVersion}
       />
-
-      {userData.ready && !userData.tourCompleted && (
-        <OnboardingTour
-          t={t}
-          initialName={userData.profileName}
-          onSaveName={userData.setProfileName}
-          onComplete={userData.completeTour}
-        />
-      )}
     </div>
   );
 }

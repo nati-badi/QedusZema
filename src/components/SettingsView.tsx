@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { Language, ThemeMode } from "../types";
 import type { Strings } from "../i18n";
 import type { AdminState } from "../hooks/useAdmin";
@@ -8,7 +8,6 @@ import { formatBytes } from "../utils/db";
 import { TopBar } from "./TopBar";
 
 export type SettingsSectionId =
-  | "profile"
   | "appearance"
   | "downloads"
   | "help"
@@ -18,19 +17,14 @@ interface SettingsViewProps {
   t: Strings;
   activeSection: SettingsSectionId | null;
   onSelectSection: (section: SettingsSectionId | null) => void;
-  profileName: string;
-  onSaveProfileName: (name: string) => void;
   language: Language;
   onLanguageChange: (lang: Language) => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
-  reduceTransparency: boolean;
-  onReduceTransparencyChange: (value: boolean) => void;
   downloads: DownloadsState;
   isOnline: boolean;
-  onReplayTour: () => void;
   admin: AdminState;
 }
 
@@ -41,24 +35,16 @@ export function SettingsView({
   t,
   activeSection,
   onSelectSection,
-  profileName,
-  onSaveProfileName,
   language,
   onLanguageChange,
   theme,
   onThemeChange,
   fontSize,
   onFontSizeChange,
-  reduceTransparency,
-  onReduceTransparencyChange,
   downloads,
   isOnline,
-  onReplayTour,
   admin,
 }: SettingsViewProps) {
-  const [nameInput, setNameInput] = useState(profileName);
-  const [savedNotice, setSavedNotice] = useState(false);
-
   // Admin unlock form state
   const [tokenInput, setTokenInput] = useState("");
   const [repoInput, setRepoInput] = useState(DEFAULT_GITHUB_REPO);
@@ -72,17 +58,6 @@ export function SettingsView({
   const [newStashBaseUrl, setNewStashBaseUrl] = useState("");
   const [stashBusy, setStashBusy] = useState(false);
   const [stashError, setStashError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setNameInput(profileName);
-  }, [profileName]);
-
-  const handleSaveName = (e: Event) => {
-    e.preventDefault();
-    onSaveProfileName(nameInput);
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 1800);
-  };
 
   const handleUnlockAdmin = async (e: Event) => {
     e.preventDefault();
@@ -162,44 +137,6 @@ export function SettingsView({
   };
 
   // ===== SUB-PAGES =====
-  if (activeSection === "profile") {
-    return (
-      <>
-        <TopBar
-          t={t}
-          showBack={true}
-          title={t.profileSection}
-          onBack={() => onSelectSection(null)}
-        />
-        <main class="page-container settings-page">
-          <section class="settings-card">
-            <form class="form-field" onSubmit={handleSaveName}>
-              <label class="field-label" for="settings-name-input">
-                {t.profileNameLabel}
-              </label>
-              <div class="inline-form">
-                <input
-                  id="settings-name-input"
-                  type="text"
-                  class="text-input"
-                  value={nameInput}
-                  onInput={(e) => setNameInput(e.currentTarget.value)}
-                  placeholder={t.profileNamePlaceholder}
-                  autocomplete="given-name"
-                  enterkeyhint="done"
-                />
-                <button type="submit" class="primary-btn compact" aria-live="polite">
-                  {savedNotice ? t.profileSaved : t.save}
-                </button>
-              </div>
-              <span class="field-hint">{t.profileNameOptional}</span>
-            </form>
-          </section>
-        </main>
-      </>
-    );
-  }
-
   if (activeSection === "appearance") {
     return (
       <>
@@ -277,21 +214,6 @@ export function SettingsView({
               </div>
             </div>
 
-            <div class="settings-row">
-              <label class="settings-label" for="reduce-transparency-toggle">
-                {t.reduceTransparency}
-              </label>
-              <button
-                id="reduce-transparency-toggle"
-                type="button"
-                role="switch"
-                aria-checked={reduceTransparency}
-                class={`switch-btn ${reduceTransparency ? "on" : ""}`}
-                onClick={() => onReduceTransparencyChange(!reduceTransparency)}
-              >
-                <span class="switch-thumb" aria-hidden="true" />
-              </button>
-            </div>
           </section>
         </main>
       </>
@@ -398,13 +320,6 @@ export function SettingsView({
               </details>
             </div>
 
-            <button
-              type="button"
-              class="secondary-btn"
-              onClick={onReplayTour}
-            >
-              {t.replayTour}
-            </button>
           </section>
 
           <section class="settings-card">
@@ -706,17 +621,6 @@ export function SettingsView({
     badge?: string;
     icon: preact.JSX.Element;
   }[] = [
-    {
-      id: "profile",
-      title: t.profileSection,
-      subtitle: profileName || t.settingsProfileSub,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-          <circle cx="12" cy="7" r="4" />
-        </svg>
-      ),
-    },
     {
       id: "appearance",
       title: t.appearanceSection,
