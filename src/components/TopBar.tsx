@@ -41,7 +41,6 @@ export function TopBar({
               >
                 <path d="M15 18l-6-6 6-6" />
               </svg>
-              <span>{t.back}</span>
             </button>
           ) : (
             <div class="brand">
