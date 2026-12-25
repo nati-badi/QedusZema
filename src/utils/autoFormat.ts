@@ -417,8 +417,24 @@ export function draftToMuzmur(
   };
 }
 
+export function muzmurToDeleteDraft(muzmur: Muzmur): MuzmurDraft {
+  const now = Date.now();
+  const versions = getVersions(muzmur);
+  return {
+    id: generateDraftId(),
+    kind: "delete",
+    sourceMuzmurId: muzmur.id,
+    originalVersionIds: versions.map((v) => v.id),
+    baseSnapshot: buildMuzmurBaseSnapshot(muzmur),
+    title: muzmur.title,
+    versions: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function isDraftMeaningful(draft: MuzmurDraft): boolean {
-  if (draft.kind === "edit") return true;
+  if (draft.kind === "edit" || draft.kind === "delete") return true;
   if (draft.title.trim().length > 0) return true;
   if (draft.versions.length > 1) return true;
   return draft.versions.some(

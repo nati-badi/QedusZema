@@ -81,6 +81,8 @@ export interface Strings {
   favoritesEmptyHint: string;
   playAll: string;
   playlistsTitle: string;
+  playlistsTabBuiltIn: string;
+  playlistsTabMine: string;
   playlistsEmptyTitle: string;
   playlistsEmptyHint: string;
   newPlaylist: string;
@@ -156,6 +158,14 @@ export interface Strings {
   draftKindNew: string;
   draftKindEdit: string;
   draftKindMerged: string;
+  draftKindDelete: string;
+  selectDrafts: string;
+  selectAll: string;
+  deselectAll: string;
+  publishSelected: (count: number) => string;
+  publishBatchSuccessBanner: (count: number) => string;
+  deleteQueuedBanner: (title: string) => string;
+  undoDelete: string;
   confirmDeleteDraft: (title: string) => string;
   draftSavedOnPhone: string;
   draftSaving: string;
@@ -419,6 +429,8 @@ const en: Strings = {
   favoritesEmptyHint: "Tap the heart on any song to save it here.",
   playAll: "Play all",
   playlistsTitle: "Playlists",
+  playlistsTabBuiltIn: "Built-in",
+  playlistsTabMine: "My Playlists",
   playlistsEmptyTitle: "No playlists yet",
   playlistsEmptyHint: "Create a playlist to group songs for practice or service.",
   newPlaylist: "New playlist",
@@ -492,6 +504,16 @@ const en: Strings = {
   draftKindNew: "New",
   draftKindEdit: "Edit",
   draftKindMerged: "Merged",
+  draftKindDelete: "Delete",
+  selectDrafts: "Select",
+  selectAll: "Select all",
+  deselectAll: "Clear",
+  publishSelected: (count) => `Publish (${count})`,
+  publishBatchSuccessBanner: (count) =>
+    `Published ${count} ${count === 1 ? "change" : "changes"}. Students will see the update shortly when online.`,
+  deleteQueuedBanner: (title) =>
+    `Removed “${title}” locally. Publish from Drafts when ready.`,
+  undoDelete: "Undo delete",
   confirmDeleteDraft: (title) => `Delete draft “${title}”?`,
   draftSavedOnPhone: "Saved on this phone",
   draftSaving: "Saving…",
@@ -755,6 +777,8 @@ const am: Strings = {
   favoritesEmptyHint: "እዚህ ለማስቀመጥ በማንኛውም መዝሙር ላይ ያለውን ልብ ይንኩ።",
   playAll: "ሁሉንም አጫውት",
   playlistsTitle: "የመዝሙር ዝርዝሮች",
+  playlistsTabBuiltIn: "የመተግበሪያው",
+  playlistsTabMine: "የእኔ ዝርዝሮች",
   playlistsEmptyTitle: "ምንም ዝርዝር የለም",
   playlistsEmptyHint: "ለልምምድ ወይም ለአገልግሎት መዝሙሮችን ለመሰብሰብ ዝርዝር ይፍጠሩ።",
   newPlaylist: "አዲስ ዝርዝር",
@@ -828,6 +852,16 @@ const am: Strings = {
   draftKindNew: "አዲስ",
   draftKindEdit: "ማስተካከያ",
   draftKindMerged: "የተዋሃደ",
+  draftKindDelete: "ማጥፋት",
+  selectDrafts: "ምረጥ",
+  selectAll: "ሁሉንም ምረጥ",
+  deselectAll: "አጽዳ",
+  publishSelected: (count) => `አትም (${count})`,
+  publishBatchSuccessBanner: (count) =>
+    `${count} ለውጦች ታትመዋል። ተማሪዎች ኢንተርኔት ሲኖራቸው በቅርቡ ያገኙታል።`,
+  deleteQueuedBanner: (title) =>
+    `«${title}» በዚህ ስልክ ላይ ተነስቷል። ዝግጁ ሲሆኑ ከረቂቆች ያትሙ።`,
+  undoDelete: "ማጥፋቱን መልስ",
   confirmDeleteDraft: (title) => `ረቂቁ «${title}» ይጥፋ?`,
   draftSavedOnPhone: "በዚህ ስልክ ላይ ተቀምጧል",
   draftSaving: "በማስቀመጥ ላይ…",

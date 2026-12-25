@@ -1,6 +1,7 @@
 title: መጽአ ቃል
 group: g126
-version: ቁ 2
+group-title: መጽአ ቃል
+version: ቁ 1
 
 መጽአ ቃል እምደመና ዘይብል ዝንቱ ውዕቱ ወልድየ /2/
 ዘአፈቅር ሎቱ ስምዕዎ /2/

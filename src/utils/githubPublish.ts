@@ -653,37 +653,52 @@ export interface PublishDraftResult {
   audioRepoWarning: boolean;
 }
 
+export interface PublishBatchResult {
+  commitSha: string;
+  publishedCount: number;
+  assignedIds: string[];
+  audioRepoSizeMB: number;
+  audioRepoWarning: boolean;
+}
+
 /**
- * Publishes an add, edit, or merged multi-version draft from the phone to GitHub.
+ * Publishes one or more drafts (new, edit, merged, or delete) in a single atomic GitHub commit.
  * - Compresses local audio on the phone via ffmpeg.wasm (M4A, AAC, mono, 48 kbps). Never uploads original.
  * - Checks for conflicts so newer changes on GitHub are never overwritten.
  * - Allocates new monotonic IDs via `content/.next-id` so numbers are never reused.
  * - Warns if audio repository reaches 850 MB.
  */
-export async function publishDraftToGitHub(params: {
+export async function publishDraftsBatchToGitHub(params: {
   config: AdminConfig;
-  draft: MuzmurDraft;
+  drafts: MuzmurDraft[];
   loadAudioBlob: (draftId: string, versionId: string) => Promise<Blob | null>;
   onProgress?: (progress: PublishProgress) => void;
-}): Promise<PublishDraftResult> {
-  const { config, draft, loadAudioBlob, onProgress } = params;
+}): Promise<PublishBatchResult> {
+  const { config, drafts, loadAudioBlob, onProgress } = params;
+
+  if (drafts.length === 0) {
+    throw new Error("Please select at least one draft to publish.");
+  }
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
-    throw new Error("You are offline. Connect to the internet and tap Retry — your draft is saved.");
+    throw new Error("You are offline. Connect to the internet and tap Retry — your drafts are saved.");
   }
 
-  // Validate draft has a title and at least one version with lyrics
-  const mainTitle = draft.title.trim();
-  if (!mainTitle) {
-    throw new Error("Please enter a title before publishing.");
-  }
-  const hasLyrics = draft.versions.some(
-    (v) =>
-      v.refrainText.trim().length > 0 ||
-      v.verses.some((stanza) => stanza.trim().length > 0)
-  );
-  if (!hasLyrics) {
-    throw new Error("Please add lyrics (refrain or verse) before publishing.");
+  // Validate all non-delete drafts have a title and at least one version with lyrics
+  for (const draft of drafts) {
+    if (draft.kind === "delete") continue;
+    const mainTitle = draft.title.trim();
+    if (!mainTitle) {
+      throw new Error("Please enter a title before publishing.");
+    }
+    const hasLyrics = draft.versions.some(
+      (v) =>
+        v.refrainText.trim().length > 0 ||
+        v.verses.some((stanza) => stanza.trim().length > 0)
+    );
+    if (!hasLyrics) {
+      throw new Error(`Please add lyrics (refrain or verse) to “${mainTitle}” before publishing.`);
+    }
   }
 
   onProgress?.({ stage: "checking", percent: 5 });
@@ -698,32 +713,35 @@ export async function publishDraftToGitHub(params: {
 
   const treeByPath = new Map(snapshot.tree.map((e) => [e.path, e]));
 
-  // Conflict check: if editing an existing muzmur, verify remote files have not changed
-  if (draft.kind === "edit" && draft.baseSnapshot) {
-    for (const [verId, baseFingerprint] of Object.entries(draft.baseSnapshot)) {
-      const txtPath = `content/${verId}.txt`;
-      const remoteEntry = treeByPath.get(txtPath);
-      if (!remoteEntry) {
-        throw new ConflictError(
-          `Song ${verId} was deleted on GitHub after you opened it. Your draft is kept safely — review the latest list before publishing.`
+  // Conflict check for all edit and delete drafts
+  for (const draft of drafts) {
+    if ((draft.kind === "edit" || draft.kind === "delete") && draft.baseSnapshot) {
+      for (const [verId, baseFingerprint] of Object.entries(draft.baseSnapshot)) {
+        const txtPath = `content/${verId}.txt`;
+        const remoteEntry = treeByPath.get(txtPath);
+        if (!remoteEntry) {
+          if (draft.kind === "delete") continue;
+          throw new ConflictError(
+            `Song ${verId} was deleted on GitHub after you opened it. Your draft is kept safely — review the latest list before publishing.`
+          );
+        }
+        const remoteRaw = await fetchBlobUtf8(
+          config.token,
+          owner,
+          repo,
+          remoteEntry.sha
         );
-      }
-      const remoteRaw = await fetchBlobUtf8(
-        config.token,
-        owner,
-        repo,
-        remoteEntry.sha
-      );
-      const remoteFingerprint = normalizeTxtForConflictCheck(remoteRaw);
-      if (remoteFingerprint !== baseFingerprint) {
-        throw new ConflictError(
-          `Song ${verId} was edited on GitHub after you started this draft. Your draft is kept safely so newer changes are not overwritten.`
-        );
+        const remoteFingerprint = normalizeTxtForConflictCheck(remoteRaw);
+        if (remoteFingerprint !== baseFingerprint) {
+          throw new ConflictError(
+            `Song ${verId} was edited on GitHub after you started this draft. Your draft is kept safely so newer changes are not overwritten.`
+          );
+        }
       }
     }
   }
 
-  // Allocate permanent monotonic IDs for any new draft or newly added versions
+  // Allocate permanent monotonic IDs for any new drafts or newly added versions
   let nextNum = await computeNextNumericId(
     config.token,
     owner,
@@ -732,50 +750,70 @@ export async function publishDraftToGitHub(params: {
   );
   const initialNextNum = nextNum;
 
-  const assignedVersionIds: string[] = draft.versions.map((v) => {
-    if (draft.kind === "edit" && isExistingRepoId(v.id)) {
-      return v.id;
+  const assignedByDraft = new Map<string, string[]>();
+  const allAssignedIds: string[] = [];
+
+  for (const draft of drafts) {
+    if (draft.kind === "delete") {
+      assignedByDraft.set(draft.id, []);
+      continue;
     }
-    const allocated = formatMuzmurId(nextNum);
-    nextNum += 1;
-    return allocated;
-  });
+    const ids = draft.versions.map((v) => {
+      if (draft.kind === "edit" && isExistingRepoId(v.id)) {
+        return v.id;
+      }
+      const allocated = formatMuzmurId(nextNum);
+      nextNum += 1;
+      return allocated;
+    });
+    assignedByDraft.set(draft.id, ids);
+    allAssignedIds.push(...ids);
+  }
 
-  // Determine group ID when there are 2+ versions
-  const isGrouped = draft.versions.length > 1;
-  const groupId = isGrouped
-    ? draft.sourceMuzmurId || assignedVersionIds[0]
-    : undefined;
+  // Collect all local audio blobs across all drafts in the batch
+  const localAudioItems: {
+    draftId: string;
+    version: MuzmurDraft["versions"][number];
+    assignedId: string;
+  }[] = [];
 
-  // Compress any local audio blobs using admin-only ffmpeg.wasm (NEVER upload original!)
-  const localAudioVersions = draft.versions
-    .map((v, idx) => ({ version: v, id: assignedVersionIds[idx], idx }))
-    .filter((item) => item.version.audio?.source === "local");
+  for (const draft of drafts) {
+    if (draft.kind === "delete") continue;
+    const ids = assignedByDraft.get(draft.id) ?? [];
+    draft.versions.forEach((v, idx) => {
+      if (v.audio?.source === "local") {
+        localAudioItems.push({
+          draftId: draft.id,
+          version: v,
+          assignedId: ids[idx],
+        });
+      }
+    });
+  }
 
   const compressedAudioMap = new Map<
     string,
     { bytes: Uint8Array; size: number; sha256Short: string }
   >();
 
-  if (localAudioVersions.length > 0) {
-    // Dynamic import so ffmpeg.wasm is ONLY loaded for admin when compressing audio
+  if (localAudioItems.length > 0) {
     const { compressAudioToM4A } = await import("./audioCompress");
 
-    for (let i = 0; i < localAudioVersions.length; i++) {
-      const item = localAudioVersions[i];
-      const blob = await loadAudioBlob(draft.id, item.version.id);
+    for (let i = 0; i < localAudioItems.length; i++) {
+      const item = localAudioItems[i];
+      const blob = await loadAudioBlob(item.draftId, item.version.id);
       if (!blob) {
         throw new Error(
-          `Could not find the recorded audio for "${item.version.label || item.id}" on this phone. Re-attach the recording and try again.`
+          `Could not find the recorded audio for "${item.version.label || item.assignedId}" on this phone. Re-attach the recording and try again.`
         );
       }
 
       const compressed = await compressAudioToM4A(
         blob,
-        item.version.audio?.name || `${item.id}.m4a`,
+        item.version.audio?.name || `${item.assignedId}.m4a`,
         (stage, pct) => {
-          const base = Math.round((i / localAudioVersions.length) * 100);
-          const span = Math.round(100 / localAudioVersions.length);
+          const base = Math.round((i / localAudioItems.length) * 100);
+          const span = Math.round(100 / localAudioItems.length);
           const combined =
             stage === "loading-ffmpeg"
               ? Math.round(pct * 0.25)
@@ -784,20 +822,20 @@ export async function publishDraftToGitHub(params: {
             stage,
             percent: combined,
             detail:
-              localAudioVersions.length > 1
-                ? `${i + 1}/${localAudioVersions.length}`
+              localAudioItems.length > 1
+                ? `${i + 1}/${localAudioItems.length}`
                 : undefined,
           });
         }
       );
 
-      compressedAudioMap.set(item.id, compressed);
+      compressedAudioMap.set(item.assignedId, compressed);
     }
   }
 
   onProgress?.({ stage: "uploading", percent: 78 });
 
-  const treeChanges: TreeChange[] = [];
+  const treeChangeMap = new Map<string, string | null>();
 
   // Resolve active audio stash repo from shared content/audio-repos.json (or legacy config.audioRepo)
   let activeAudioEntry: AudioRepoEntry | null = null;
@@ -841,11 +879,25 @@ export async function publishDraftToGitHub(params: {
     activeAudioEntry && activeAudioEntry.repo.toLowerCase() !== config.repo.toLowerCase()
   );
 
-  // If separate audio repo is configured, upload audio there first and update content/audio-index.json
   let externalAudioIndex: Record<string, { url: string; size: number; hash: string }> | null =
     null;
+  let externalAudioIndexDirty = false;
 
-  if (useSeparateAudioRepo && activeAudioEntry) {
+  const indexEntry = treeByPath.get("content/audio-index.json");
+  if (useSeparateAudioRepo || indexEntry) {
+    if (indexEntry) {
+      try {
+        const raw = await fetchBlobUtf8(config.token, owner, repo, indexEntry.sha);
+        externalAudioIndex = JSON.parse(raw);
+      } catch {
+        externalAudioIndex = {};
+      }
+    } else if (useSeparateAudioRepo) {
+      externalAudioIndex = {};
+    }
+  }
+
+  if (useSeparateAudioRepo && activeAudioEntry && compressedAudioMap.size > 0) {
     const audioParsed = parseRepoSlug(activeAudioEntry.repo);
     const audioBranch = activeAudioEntry.branch?.trim() || DEFAULT_GITHUB_BRANCH;
     const audioBaseUrl = normalizeBaseUrl(
@@ -854,54 +906,43 @@ export async function publishDraftToGitHub(params: {
       audioParsed.repo
     );
 
-    // Load existing content/audio-index.json if present
-    const indexEntry = treeByPath.get("content/audio-index.json");
-    if (indexEntry) {
-      try {
-        const raw = await fetchBlobUtf8(config.token, owner, repo, indexEntry.sha);
-        externalAudioIndex = JSON.parse(raw);
-      } catch {
-        externalAudioIndex = {};
-      }
-    } else {
-      externalAudioIndex = {};
-    }
-
-    if (compressedAudioMap.size > 0) {
-      const audioSnap = await fetchBranchSnapshot(
+    const audioSnap = await fetchBranchSnapshot(
+      config.token,
+      audioParsed.owner,
+      audioParsed.repo,
+      audioBranch
+    );
+    const audioTreeChanges: TreeChange[] = [];
+    for (const [verId, audioData] of compressedAudioMap.entries()) {
+      const blobSha = await createGitBlob(
         config.token,
         audioParsed.owner,
         audioParsed.repo,
-        audioBranch
+        uint8ToBase64(audioData.bytes)
       );
-      const audioTreeChanges: TreeChange[] = [];
-      for (const [verId, audioData] of compressedAudioMap.entries()) {
-        const blobSha = await createGitBlob(
-          config.token,
-          audioParsed.owner,
-          audioParsed.repo,
-          uint8ToBase64(audioData.bytes)
-        );
-        audioTreeChanges.push({ path: `audio/${verId}.m4a`, sha: blobSha });
-        externalAudioIndex![verId] = {
-          url: `${audioBaseUrl}${verId}.m4a`,
-          size: audioData.size,
-          hash: audioData.sha256Short,
-        };
-      }
-      await commitTreeAtomically({
-        token: config.token,
-        owner: audioParsed.owner,
-        repo: audioParsed.repo,
-        branch: audioBranch,
-        headCommitSha: audioSnap.headCommitSha,
-        baseTreeSha: audioSnap.baseTreeSha,
-        changes: audioTreeChanges,
-        message: `Upload compressed audio for ${mainTitle}`,
-      });
+      audioTreeChanges.push({ path: `audio/${verId}.m4a`, sha: blobSha });
+      if (!externalAudioIndex) externalAudioIndex = {};
+      externalAudioIndex[verId] = {
+        url: `${audioBaseUrl}${verId}.m4a`,
+        size: audioData.size,
+        hash: audioData.sha256Short,
+      };
+      externalAudioIndexDirty = true;
     }
+    await commitTreeAtomically({
+      token: config.token,
+      owner: audioParsed.owner,
+      repo: audioParsed.repo,
+      branch: audioBranch,
+      headCommitSha: audioSnap.headCommitSha,
+      baseTreeSha: audioSnap.baseTreeSha,
+      changes: audioTreeChanges,
+      message:
+        drafts.length === 1
+          ? `Upload compressed audio for ${drafts[0].title.trim()}`
+          : `Upload compressed audio for ${drafts.length} drafts`,
+    });
   } else {
-    // Default: store compressed M4A inside public/audio/{id}.m4a in the main repo
     for (const [verId, audioData] of compressedAudioMap.entries()) {
       const blobSha = await createGitBlob(
         config.token,
@@ -909,88 +950,144 @@ export async function publishDraftToGitHub(params: {
         repo,
         uint8ToBase64(audioData.bytes)
       );
-      treeChanges.push({ path: `public/audio/${verId}.m4a`, sha: blobSha });
+      treeChangeMap.set(`public/audio/${verId}.m4a`, blobSha);
     }
   }
 
   onProgress?.({ stage: "uploading", percent: 86 });
 
-  // Upload all serialized content/{id}.txt files
-  for (let i = 0; i < draft.versions.length; i++) {
-    const v = draft.versions[i];
-    const verId = assignedVersionIds[i];
-    const txt = serializeDraftVersionToTxt(v, {
-      mainTitle,
-      isGrouped,
-      groupId,
-      versionIndex: i,
-    });
-    const txtSha = await createGitBlob(
-      config.token,
-      owner,
-      repo,
-      utf8ToBase64(txt)
-    );
-    treeChanges.push({ path: `content/${verId}.txt`, sha: txtSha });
+  let addedCount = 0;
+  let updatedCount = 0;
+  let deletedCount = 0;
 
-    // If audio was explicitly removed from an existing version, delete its audio file too
-    if (draft.kind === "edit" && v.audio === null) {
-      const existingAudioPath = `public/audio/${verId}.m4a`;
-      if (treeByPath.has(existingAudioPath)) {
-        treeChanges.push({ path: existingAudioPath, sha: null });
+  for (const draft of drafts) {
+    if (draft.kind === "delete") {
+      deletedCount += 1;
+      const versionIds = draft.originalVersionIds ?? (draft.sourceMuzmurId ? [draft.sourceMuzmurId] : []);
+      for (const verId of versionIds) {
+        const txtPath = `content/${verId}.txt`;
+        if (treeByPath.has(txtPath)) {
+          treeChangeMap.set(txtPath, null);
+        }
+        const audioPath = `public/audio/${verId}.m4a`;
+        if (treeByPath.has(audioPath)) {
+          treeChangeMap.set(audioPath, null);
+        }
+        if (externalAudioIndex && externalAudioIndex[verId]) {
+          delete externalAudioIndex[verId];
+          externalAudioIndexDirty = true;
+        }
       }
-      if (externalAudioIndex && externalAudioIndex[verId]) {
-        delete externalAudioIndex[verId];
+      continue;
+    }
+
+    if (draft.kind === "edit") updatedCount += 1;
+    else addedCount += 1;
+
+    const mainTitle = draft.title.trim();
+    const assignedVersionIds = assignedByDraft.get(draft.id) ?? [];
+    const isGrouped = draft.versions.length > 1;
+    const groupId = isGrouped
+      ? draft.sourceMuzmurId || assignedVersionIds[0]
+      : undefined;
+
+    for (let i = 0; i < draft.versions.length; i++) {
+      const v = draft.versions[i];
+      const verId = assignedVersionIds[i];
+      const txt = serializeDraftVersionToTxt(v, {
+        mainTitle,
+        isGrouped,
+        groupId,
+        versionIndex: i,
+      });
+      const txtSha = await createGitBlob(
+        config.token,
+        owner,
+        repo,
+        utf8ToBase64(txt)
+      );
+      treeChangeMap.set(`content/${verId}.txt`, txtSha);
+
+      if (draft.kind === "edit" && v.audio === null) {
+        const existingAudioPath = `public/audio/${verId}.m4a`;
+        if (treeByPath.has(existingAudioPath)) {
+          treeChangeMap.set(existingAudioPath, null);
+        }
+        if (externalAudioIndex && externalAudioIndex[verId]) {
+          delete externalAudioIndex[verId];
+          externalAudioIndexDirty = true;
+        }
+      }
+    }
+
+    if (draft.kind === "edit" && draft.originalVersionIds) {
+      const keptIds = new Set(assignedVersionIds);
+      for (const oldId of draft.originalVersionIds) {
+        if (!keptIds.has(oldId)) {
+          const oldTxt = `content/${oldId}.txt`;
+          if (treeByPath.has(oldTxt)) {
+            treeChangeMap.set(oldTxt, null);
+          }
+          const oldAudio = `public/audio/${oldId}.m4a`;
+          if (treeByPath.has(oldAudio)) {
+            treeChangeMap.set(oldAudio, null);
+          }
+          if (externalAudioIndex && externalAudioIndex[oldId]) {
+            delete externalAudioIndex[oldId];
+            externalAudioIndexDirty = true;
+          }
+        }
       }
     }
   }
 
-  // Handle any versions removed during an edit (never lowering content/.next-id)
-  if (draft.kind === "edit" && draft.originalVersionIds) {
-    const keptIds = new Set(assignedVersionIds);
-    for (const oldId of draft.originalVersionIds) {
-      if (!keptIds.has(oldId)) {
-        const oldTxt = `content/${oldId}.txt`;
-        if (treeByPath.has(oldTxt)) {
-          treeChanges.push({ path: oldTxt, sha: null });
-        }
-        const oldAudio = `public/audio/${oldId}.m4a`;
-        if (treeByPath.has(oldAudio)) {
-          treeChanges.push({ path: oldAudio, sha: null });
-        }
-        if (externalAudioIndex && externalAudioIndex[oldId]) {
-          delete externalAudioIndex[oldId];
-        }
-      }
-    }
-  }
-
-  // Write updated external audio-index.json if used
-  if (useSeparateAudioRepo && externalAudioIndex) {
+  if (externalAudioIndex && externalAudioIndexDirty) {
     const indexSha = await createGitBlob(
       config.token,
       owner,
       repo,
       utf8ToBase64(JSON.stringify(externalAudioIndex, null, 2) + "\n")
     );
-    treeChanges.push({ path: "content/audio-index.json", sha: indexSha });
+    treeChangeMap.set("content/audio-index.json", indexSha);
   }
 
-  // Always update content/.next-id if new IDs were allocated (or file doesn't exist yet)
-  if (nextNum !== initialNextNum || !treeByPath.has("content/.next-id")) {
+  // Always update content/.next-id if new IDs were allocated, any song was deleted, or file doesn't exist yet
+  if (nextNum !== initialNextNum || deletedCount > 0 || !treeByPath.has("content/.next-id")) {
     const nextIdSha = await createGitBlob(
       config.token,
       owner,
       repo,
       utf8ToBase64(`${nextNum}\n`)
     );
-    treeChanges.push({ path: "content/.next-id", sha: nextIdSha });
+    treeChangeMap.set("content/.next-id", nextIdSha);
+  }
+
+  const treeChanges: TreeChange[] = Array.from(treeChangeMap.entries()).map(
+    ([path, sha]) => ({ path, sha })
+  );
+
+  if (treeChanges.length === 0) {
+    throw new Error("Selected changes are already up to date on GitHub.");
   }
 
   onProgress?.({ stage: "uploading", percent: 94 });
 
-  const actionWord = draft.kind === "edit" ? "Update" : "Add";
-  const commitMessage = `${actionWord} muzmur: ${mainTitle} (${assignedVersionIds.join(", ")})`;
+  let commitMessage: string;
+  if (drafts.length === 1) {
+    const d = drafts[0];
+    if (d.kind === "delete") {
+      commitMessage = `Delete muzmur: ${d.title.trim()} (${(d.originalVersionIds ?? []).join(", ")})`;
+    } else {
+      const actionWord = d.kind === "edit" ? "Update" : "Add";
+      commitMessage = `${actionWord} muzmur: ${d.title.trim()} (${(assignedByDraft.get(d.id) ?? []).join(", ")})`;
+    }
+  } else {
+    const parts: string[] = [];
+    if (addedCount > 0) parts.push(`${addedCount} added`);
+    if (updatedCount > 0) parts.push(`${updatedCount} updated`);
+    if (deletedCount > 0) parts.push(`${deletedCount} deleted`);
+    commitMessage = `Publish ${drafts.length} changes (${parts.join(", ")})`;
+  }
 
   const commitSha = await commitTreeAtomically({
     token: config.token,
@@ -1003,7 +1100,6 @@ export async function publishDraftToGitHub(params: {
     message: commitMessage,
   });
 
-  // Recalculate size estimate including newly uploaded audio
   const addedAudioBytes = Array.from(compressedAudioMap.values()).reduce(
     (sum, a) => sum + a.size,
     0
@@ -1015,9 +1111,33 @@ export async function publishDraftToGitHub(params: {
 
   return {
     commitSha,
-    assignedIds: assignedVersionIds,
+    publishedCount: drafts.length,
+    assignedIds: allAssignedIds,
     audioRepoSizeMB: updatedSizeMB,
     audioRepoWarning: updatedSizeMB >= AUDIO_REPO_WARN_MB,
+  };
+}
+
+/**
+ * Publishes an add, edit, or merged multi-version draft from the phone to GitHub.
+ */
+export async function publishDraftToGitHub(params: {
+  config: AdminConfig;
+  draft: MuzmurDraft;
+  loadAudioBlob: (draftId: string, versionId: string) => Promise<Blob | null>;
+  onProgress?: (progress: PublishProgress) => void;
+}): Promise<PublishDraftResult> {
+  const res = await publishDraftsBatchToGitHub({
+    config: params.config,
+    drafts: [params.draft],
+    loadAudioBlob: params.loadAudioBlob,
+    onProgress: params.onProgress,
+  });
+  return {
+    commitSha: res.commitSha,
+    assignedIds: res.assignedIds,
+    audioRepoSizeMB: res.audioRepoSizeMB,
+    audioRepoWarning: res.audioRepoWarning,
   };
 }
 

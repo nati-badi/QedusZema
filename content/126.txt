@@ -1,6 +1,6 @@
 title: መጽአ ቃል
 group: g126
-version: ቁ 1
+version: ቁ 2
 length: short
 
 መጽዐ ቃል እም ደመና ዘይብል /2/

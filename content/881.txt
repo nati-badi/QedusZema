@@ -1,4 +1,7 @@
 title: ለማርያም
+group: g881
+group-title: ለማርያም
+version: ቁ 1
 
 ለማርያም/2/
 እንዘምራለን ለዘለዓለም/2/

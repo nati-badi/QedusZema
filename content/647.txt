@@ -1,5 +1,6 @@
 title: ሰላም ሰላም
 group: g647
+group-title: ሰላም ሰላም
 version: ቁ 1
 
 ሠላም ሠላም /2

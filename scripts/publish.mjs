@@ -509,6 +509,8 @@ function runCatalogOnly(contentDir, outDir, audioBaseUrl) {
           createdAt: Number(p.createdAt) || now,
           updatedAt: Number(p.updatedAt) || now,
           builtIn: true,
+          ...(p.parentId ? { parentId: String(p.parentId) } : {}),
+          ...(p.cover ? { cover: String(p.cover) } : {}),
         }));
       }
     } catch (err) {

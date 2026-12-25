@@ -31,8 +31,12 @@ import {
   requestPersistentStorage,
   saveCachedCatalog,
 } from "./utils/db";
-import { createBlankDraft, muzmurToDraft } from "./utils/autoFormat";
-import { applyLocalVersionMoves } from "./utils/versionMove";
+import {
+  createBlankDraft,
+  muzmurToDeleteDraft,
+  muzmurToDraft,
+} from "./utils/autoFormat";
+import { applyLocalDrafts, applyLocalVersionMoves } from "./utils/versionMove";
 import { TopBar } from "./components/TopBar";
 import { BottomNav } from "./components/BottomNav";
 import { MuzmurList, type MuzmurListItem } from "./components/MuzmurList";
@@ -55,7 +59,7 @@ import { useUserData } from "./hooks/useUserData";
 import { useDrafts } from "./hooks/useDrafts";
 import { useAdmin } from "./hooks/useAdmin";
 import {
-  deleteMuzmurFromGitHub,
+  publishDraftsBatchToGitHub,
   publishDraftToGitHub,
 } from "./utils/githubPublish";
 
@@ -162,13 +166,13 @@ export function App() {
     }
   }, [admin.ready, admin.isAdmin, activeTab, editingDraft, moveSheetState.open]);
 
-  const muzmurs = useMemo(
-    () =>
-      sortMuzmursAmharic(
-        applyLocalVersionMoves(rawMuzmurs, draftsState.localMoves)
-      ),
-    [rawMuzmurs, draftsState.localMoves]
-  );
+  const muzmurs = useMemo(() => {
+    const withMoves = applyLocalVersionMoves(rawMuzmurs, draftsState.localMoves);
+    const withDrafts = admin.isAdmin
+      ? applyLocalDrafts(withMoves, draftsState.drafts)
+      : withMoves;
+    return sortMuzmursAmharic(withDrafts);
+  }, [rawMuzmurs, draftsState.localMoves, draftsState.drafts, admin.isAdmin]);
 
   const player = usePlayer(muzmurs, t.appName);
   const downloads = useDownloads(muzmurs, isOnline);
@@ -368,21 +372,83 @@ export function App() {
     ]
   );
 
+  const handlePublishDraftsBatch = useCallback(
+    async (
+      draftsToPublish: MuzmurDraft[],
+      onProgress: (p: PublishProgress) => void
+    ) => {
+      if (!admin.config) {
+        throw new Error("Admin is locked. Unlock Admin in Settings first.");
+      }
+
+      const result = await publishDraftsBatchToGitHub({
+        config: admin.config,
+        drafts: draftsToPublish,
+        loadAudioBlob: draftsState.loadDraftAudioBlob,
+        onProgress,
+      });
+
+      admin.setAudioRepoSize(result.audioRepoSizeMB);
+
+      // Remove published drafts & any merged local moves for their targets
+      const deletedIds = new Set<string>();
+      for (const d of draftsToPublish) {
+        await draftsState.deleteDraft(d.id);
+        if (d.sourceMuzmurId) {
+          await draftsState.clearMovesForTarget(d.sourceMuzmurId);
+          if (d.kind === "delete") deletedIds.add(d.sourceMuzmurId);
+        }
+      }
+
+      if (deletedIds.size > 0) {
+        setRawMuzmurs((prev) => prev.filter((item) => !deletedIds.has(item.id)));
+      }
+
+      if (draftsToPublish.length === 1) {
+        const single = draftsToPublish[0];
+        showBanner(
+          single.kind === "delete"
+            ? t.deleteSuccessBanner(single.title.trim())
+            : t.publishSuccessBanner(single.title.trim())
+        );
+      } else {
+        showBanner(t.publishBatchSuccessBanner(draftsToPublish.length));
+      }
+
+      schedulePostPublishRefresh();
+    },
+    [admin, draftsState, showBanner, t, schedulePostPublishRefresh]
+  );
+
   const handleDeleteMuzmur = useCallback(
     async (m: Muzmur) => {
-      if (!admin.config || deletingMuzmur) return;
+      if (!admin.isAdmin || deletingMuzmur) return;
       setDeleteError(null);
       setDeletingMuzmur(true);
       try {
-        await deleteMuzmurFromGitHub({
-          config: admin.config,
-          muzmur: m,
-        });
-        setRawMuzmurs((prev) => prev.filter((item) => item.id !== m.id));
+        // If this is a local-only "new" draft, just remove the draft directly
+        const localNewDraft = draftsState.drafts.find(
+          (d) => d.kind === "new" && d.id === m.id
+        );
+        if (localNewDraft) {
+          await draftsState.deleteDraft(localNewDraft.id);
+        } else {
+          // Remove any pending edit draft for this song and queue a local delete draft
+          const existingEdit = draftsState.drafts.find(
+            (d) => d.kind === "edit" && d.sourceMuzmurId === m.id
+          );
+          if (existingEdit) {
+            await draftsState.deleteDraft(existingEdit.id);
+          }
+          const rawTarget =
+            rawMuzmurs.find((item) => item.id === m.id) ?? m;
+          const deleteDraft = muzmurToDeleteDraft(rawTarget);
+          await draftsState.saveDraft(deleteDraft);
+        }
+
         setSelectedRoute(null);
         if (window.location.hash) window.location.hash = "";
-        showBanner(t.deleteSuccessBanner(m.title));
-        schedulePostPublishRefresh();
+        showBanner(t.deleteQueuedBanner(m.title));
       } catch (err) {
         setDeleteError(
           err instanceof Error ? err.message : "Could not delete song."
@@ -391,7 +457,7 @@ export function App() {
         setDeletingMuzmur(false);
       }
     },
-    [admin.config, deletingMuzmur, showBanner, t, schedulePostPublishRefresh]
+    [admin.isAdmin, deletingMuzmur, draftsState, rawMuzmurs, showBanner, t]
   );
 
   // Auto-download audio on first play when online
@@ -584,7 +650,9 @@ export function App() {
 
   const openEditorForMuzmur = (m: Muzmur) => {
     const existing = draftsState.drafts.find(
-      (d) => d.kind === "edit" && d.sourceMuzmurId === m.id
+      (d) =>
+        (d.kind === "edit" && d.sourceMuzmurId === m.id) ||
+        (d.kind === "new" && d.id === m.id)
     );
     setEditingDraft(existing ?? muzmurToDraft(m));
     window.scrollTo({ top: 0 });
@@ -762,14 +830,17 @@ export function App() {
           drafts={draftsState.drafts}
           localMoves={draftsState.localMoves}
           muzmurs={muzmurs}
+          isOnline={isOnline}
           audioRepoSizeMB={admin.audioRepoSizeMB}
           audioRepoWarning={admin.audioRepoWarning}
           onCreateNewDraft={openNewDraftEditor}
           onOpenDraft={(d) => {
+            if (d.kind === "delete") return;
             setEditingDraft(d);
             window.scrollTo({ top: 0 });
           }}
           onDeleteDraft={(id) => void draftsState.deleteDraft(id)}
+          onPublishDrafts={handlePublishDraftsBatch}
           onOpenMoveSheet={() => setMoveSheetState({ open: true })}
           onUndoMove={(id) => void draftsState.undoVersionMove(id)}
           onOpenMuzmur={(m) => openMuzmur(m)}

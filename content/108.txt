@@ -1,4 +1,7 @@
 title: ከድንግል ተወልዶ
+group: g108
+group-title: ከድንግል ተወልዶ
+version: ቁ 1
 
 አዝ፡-
 ከድንግል ተወልዶ እኛን ሊቀድስ

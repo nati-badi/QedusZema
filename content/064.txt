@@ -1,5 +1,6 @@
 title: ክርስቶስ ተወልደ
 group: g064
+group-title: ክርስቶስ ተወልደ
 version: ቁ 1
 
 ክርስቶስ ተወልደ ወተጠምቀ /2/

@@ -1,4 +1,7 @@
 title: ደስ ይበለን
+group: g042
+group-title: ደስ ይበለን
+version: ቁ 1
 
 ደስ ይበለን /2/
 አምላክ አለ መሐላችን

@@ -1,4 +1,7 @@
 title: ያልጠፋነው
+group: g840
+group-title: ያልጠፋነው
+version: ቁ 1
 
 ያልጠፋነው ከእግዚአብሔር ምሕረት የተነሣ
 ነው/2/

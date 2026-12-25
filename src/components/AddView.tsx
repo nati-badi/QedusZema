@@ -1,5 +1,10 @@
 import { useState } from "preact/hooks";
-import type { LocalVersionMove, Muzmur, MuzmurDraft } from "../types";
+import type {
+  LocalVersionMove,
+  Muzmur,
+  MuzmurDraft,
+  PublishProgress,
+} from "../types";
 import type { Strings } from "../i18n";
 import { computeDraftVersionStats } from "../utils/autoFormat";
 import { ActionSheet } from "./ActionSheet";
@@ -9,11 +14,16 @@ interface AddViewProps {
   drafts: MuzmurDraft[];
   localMoves: LocalVersionMove[];
   muzmurs: Muzmur[];
+  isOnline: boolean;
   audioRepoSizeMB: number | null;
   audioRepoWarning: boolean;
   onCreateNewDraft: () => void;
   onOpenDraft: (draft: MuzmurDraft) => void;
   onDeleteDraft: (draftId: string) => void;
+  onPublishDrafts: (
+    drafts: MuzmurDraft[],
+    onProgress: (p: PublishProgress) => void
+  ) => Promise<void>;
   onOpenMoveSheet: () => void;
   onUndoMove: (moveId: string) => void;
   onOpenMuzmur: (muzmur: Muzmur) => void;
@@ -37,11 +47,13 @@ export function AddView({
   drafts,
   localMoves,
   muzmurs,
+  isOnline,
   audioRepoSizeMB,
   audioRepoWarning,
   onCreateNewDraft,
   onOpenDraft,
   onDeleteDraft,
+  onPublishDrafts,
   onOpenMoveSheet,
   onUndoMove,
   onOpenMuzmur,
@@ -49,6 +61,76 @@ export function AddView({
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [draftMenuTarget, setDraftMenuTarget] = useState<MuzmurDraft | null>(null);
   const [moveMenuTarget, setMoveMenuTarget] = useState<LocalVersionMove | null>(null);
+
+  // Batch selection & publishing state
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [publishing, setPublishing] = useState(false);
+  const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [lastAttemptedDrafts, setLastAttemptedDrafts] = useState<MuzmurDraft[]>([]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const allSelected = drafts.length > 0 && selectedIds.size === drafts.length;
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(drafts.map((d) => d.id)));
+    }
+  };
+
+  const runPublish = async (targets: MuzmurDraft[]) => {
+    if (publishing || targets.length === 0) return;
+    setPublishError(null);
+    setLastAttemptedDrafts(targets);
+    setPublishing(true);
+    setPublishProgress({ stage: "checking", percent: 5 });
+    try {
+      await onPublishDrafts(targets, (p) => setPublishProgress(p));
+      setSelectMode(false);
+      setSelectedIds(new Set());
+      setLastAttemptedDrafts([]);
+    } catch (err) {
+      setPublishError(
+        err instanceof Error ? err.message : "Could not publish drafts."
+      );
+    } finally {
+      setPublishing(false);
+      setPublishProgress(null);
+    }
+  };
+
+  const publishStageLabel = (p: PublishProgress): string => {
+    switch (p.stage) {
+      case "checking":
+        return t.publishStageChecking;
+      case "loading-ffmpeg":
+        return t.publishStageLoadingFfmpeg;
+      case "compressing":
+        return t.publishStageCompressing(p.percent, p.detail);
+      case "uploading":
+        return t.publishStageUploading;
+      case "done":
+        return t.publishStageDone;
+    }
+  };
+
+  const selectedDrafts = drafts.filter((d) => selectedIds.has(d.id));
 
   return (
     <main class="page-container add-page">
@@ -58,6 +140,7 @@ export function AddView({
           <button
             type="button"
             class="primary-btn compact"
+            disabled={publishing}
             onClick={onCreateNewDraft}
           >
             {t.newMuzmur}
@@ -65,6 +148,7 @@ export function AddView({
           <button
             type="button"
             class="row-more-btn"
+            disabled={publishing}
             onClick={() => setHeaderMenuOpen(true)}
             aria-label={t.moreActions}
           >
@@ -83,9 +167,88 @@ export function AddView({
         </div>
       )}
 
+      {/* Live publish progress */}
+      {publishing && publishProgress && (
+        <section class="publish-progress-card" role="status" aria-live="polite">
+          <div class="publish-progress-row">
+            <span class="publish-progress-label">
+              {publishStageLabel(publishProgress)}
+            </span>
+            <span class="publish-progress-pct">{publishProgress.percent}%</span>
+          </div>
+          <div class="publish-progress-track">
+            <div
+              class="publish-progress-fill"
+              style={{ width: `${Math.max(4, publishProgress.percent)}%` }}
+            />
+          </div>
+        </section>
+      )}
+
+      {publishError && !publishing && (
+        <section class="publish-error-card" role="alert">
+          <p class="publish-error-message">{publishError}</p>
+          <p class="publish-error-hint">{t.publishErrorHint}</p>
+          <div class="publish-error-actions">
+            {lastAttemptedDrafts.length > 0 && (
+              <button
+                type="button"
+                class="primary-btn compact"
+                disabled={!isOnline}
+                onClick={() => void runPublish(lastAttemptedDrafts)}
+              >
+                {t.retry}
+              </button>
+            )}
+            <button
+              type="button"
+              class="ghost-btn compact"
+              onClick={() => setPublishError(null)}
+            >
+              {t.cancel}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Drafts list */}
       <section class="add-section">
-        <h3 class="add-section-heading">{t.draftsHeading}</h3>
+        <div class="drafts-section-header">
+          <h3 class="add-section-heading">{t.draftsHeading}</h3>
+          {drafts.length > 0 && (
+            <button
+              type="button"
+              class="ghost-btn compact"
+              disabled={publishing}
+              onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            >
+              {selectMode ? t.cancel : t.selectDrafts}
+            </button>
+          )}
+        </div>
+
+        {selectMode && drafts.length > 0 && (
+          <div class="draft-batch-bar">
+            <button
+              type="button"
+              class="ghost-btn compact"
+              disabled={publishing}
+              onClick={toggleSelectAll}
+            >
+              {allSelected ? t.deselectAll : t.selectAll}
+            </button>
+            <button
+              type="button"
+              class="primary-btn compact"
+              disabled={publishing || !isOnline || selectedDrafts.length === 0}
+              onClick={() => void runPublish(selectedDrafts)}
+            >
+              {publishing
+                ? t.publishing
+                : t.publishSelected(selectedDrafts.length)}
+            </button>
+          </div>
+        )}
 
         {drafts.length === 0 ? (
           <div class="empty-state">
@@ -96,33 +259,62 @@ export function AddView({
           <ul class="draft-list" role="list">
             {drafts.map((draft) => {
               const displayTitle = draft.title.trim() || t.untitledDraft;
+              const isDelete = draft.kind === "delete";
               const firstVersion = draft.versions[0];
               const stats = firstVersion
                 ? computeDraftVersionStats(firstVersion)
                 : { length: "short" as const, lineCount: 0 };
               const hasAudio = draft.versions.some((v) => v.audio !== null);
-              const kindLabel =
-                draft.mergedFromIds && draft.mergedFromIds.length > 0
-                  ? t.draftKindMerged
-                  : draft.kind === "edit"
-                  ? t.draftKindEdit
-                  : t.draftKindNew;
+              const kindLabel = isDelete
+                ? t.draftKindDelete
+                : draft.mergedFromIds && draft.mergedFromIds.length > 0
+                ? t.draftKindMerged
+                : draft.kind === "edit"
+                ? t.draftKindEdit
+                : t.draftKindNew;
+              const isChecked = selectedIds.has(draft.id);
 
               return (
-                <li key={draft.id} class="draft-row">
+                <li
+                  key={draft.id}
+                  class={`draft-row ${selectMode && isChecked ? "is-selected" : ""}`}
+                >
+                  {selectMode && (
+                    <input
+                      type="checkbox"
+                      class="draft-select-checkbox"
+                      checked={isChecked}
+                      disabled={publishing}
+                      aria-label={displayTitle}
+                      onChange={() => toggleSelect(draft.id)}
+                    />
+                  )}
                   <button
                     type="button"
                     class="draft-row-main"
-                    onClick={() => onOpenDraft(draft)}
+                    disabled={publishing}
+                    onClick={() => {
+                      if (selectMode) {
+                        toggleSelect(draft.id);
+                      } else if (isDelete) {
+                        setDraftMenuTarget(draft);
+                      } else {
+                        onOpenDraft(draft);
+                      }
+                    }}
                   >
                     <div class="draft-row-top">
                       <span class="draft-row-title">{displayTitle}</span>
-                      <span class="draft-kind-badge">{kindLabel}</span>
+                      <span class={`draft-kind-badge ${isDelete ? "is-delete" : ""}`}>
+                        {kindLabel}
+                      </span>
                     </div>
                     <div class="draft-row-meta">
-                      <span class={`length-badge ${stats.length}`}>
-                        {stats.length === "short" ? t.shortLabel : t.longLabel}
-                      </span>
+                      {!isDelete && (
+                        <span class={`length-badge ${stats.length}`}>
+                          {stats.length === "short" ? t.shortLabel : t.longLabel}
+                        </span>
+                      )}
                       {draft.versions.length > 1 && (
                         <span class="meta-chip">
                           {t.versionsCount(draft.versions.length)}
@@ -137,18 +329,21 @@ export function AddView({
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    class="row-more-btn"
-                    aria-label={`${t.moreActions}: ${displayTitle}`}
-                    onClick={() => setDraftMenuTarget(draft)}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="5" cy="12" r="2" />
-                      <circle cx="12" cy="12" r="2" />
-                      <circle cx="19" cy="12" r="2" />
-                    </svg>
-                  </button>
+                  {!selectMode && (
+                    <button
+                      type="button"
+                      class="row-more-btn"
+                      disabled={publishing}
+                      aria-label={`${t.moreActions}: ${displayTitle}`}
+                      onClick={() => setDraftMenuTarget(draft)}
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <circle cx="5" cy="12" r="2" />
+                        <circle cx="12" cy="12" r="2" />
+                        <circle cx="19" cy="12" r="2" />
+                      </svg>
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -221,12 +416,36 @@ export function AddView({
         title={draftMenuTarget?.title.trim() || t.untitledDraft}
         closeLabel={t.cancel}
         onClose={() => setDraftMenuTarget(null)}
+        items={
+          draftMenuTarget
+            ? [
+                {
+                  id: "publish-draft",
+                  label: t.publishToGitHub,
+                  disabled: publishing || !isOnline,
+                  icon: (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  ),
+                  onClick: () => {
+                    const target = draftMenuTarget;
+                    setDraftMenuTarget(null);
+                    void runPublish([target]);
+                  },
+                },
+              ]
+            : []
+        }
         dangerItems={
           draftMenuTarget
             ? [
                 {
                   id: "delete-draft",
-                  label: t.delete,
+                  label:
+                    draftMenuTarget.kind === "delete" ? t.undoDelete : t.delete,
                   danger: true,
                   icon: (
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -238,7 +457,10 @@ export function AddView({
                     const target = draftMenuTarget;
                     const name = target.title.trim() || t.untitledDraft;
                     setDraftMenuTarget(null);
-                    if (window.confirm(t.confirmDeleteDraft(name))) {
+                    if (
+                      target.kind === "delete" ||
+                      window.confirm(t.confirmDeleteDraft(name))
+                    ) {
                       onDeleteDraft(target.id);
                     }
                   },

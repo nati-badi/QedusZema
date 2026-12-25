@@ -4,6 +4,7 @@ import type { Strings } from "../i18n";
 import { findVersionById, getVersions, toPlayerTrack } from "../utils/muzmur";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { PlaylistCover } from "./PlaylistCover";
 
 interface PlaylistsViewProps {
   t: Strings;
@@ -42,6 +43,7 @@ export function PlaylistsView({
 }: PlaylistsViewProps) {
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [playlistTab, setPlaylistTab] = useState<"builtin" | "mine">("builtin");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [reorderMode, setReorderMode] = useState(false);
@@ -63,12 +65,42 @@ export function PlaylistsView({
     [playlists, selectedPlaylistId]
   );
 
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string, Playlist[]>();
+    for (const pl of playlists) {
+      if (!pl.parentId) continue;
+      const list = map.get(pl.parentId) ?? [];
+      list.push(pl);
+      map.set(pl.parentId, list);
+    }
+    return map;
+  }, [playlists]);
+
+  const topLevelPlaylists = useMemo(
+    () => playlists.filter((p) => !p.parentId),
+    [playlists]
+  );
+
+  const builtInTopLevel = useMemo(
+    () => topLevelPlaylists.filter((p) => p.builtIn),
+    [topLevelPlaylists]
+  );
+
+  const userTopLevel = useMemo(
+    () => topLevelPlaylists.filter((p) => !p.builtIn),
+    [topLevelPlaylists]
+  );
+
+  const visibleTopLevel =
+    playlistTab === "builtin" ? builtInTopLevel : userTopLevel;
+
   const handleCreate = (e: Event) => {
     e.preventDefault();
     if (!newName.trim()) return;
     onCreatePlaylist(newName);
     setNewName("");
     setCreateSheetOpen(false);
+    setPlaylistTab("mine");
   };
 
   const handleRenameSubmit = (e: Event) => {
@@ -131,6 +163,7 @@ export function PlaylistsView({
   };
 
   if (selectedPlaylist) {
+    const childPlaylists = childrenByParent.get(selectedPlaylist.id) ?? [];
     const items: ResolvedPlaylistEntry[] = [];
     for (const storedId of selectedPlaylist.muzmurIds) {
       const found = findVersionById(muzmurs, storedId);
@@ -205,7 +238,7 @@ export function PlaylistsView({
           showBack={true}
           title={selectedPlaylist.name}
           onBack={() => {
-            onSelectPlaylistId(null);
+            onSelectPlaylistId(selectedPlaylist.parentId ?? null);
             setReorderMode(false);
           }}
           rightActions={
@@ -259,24 +292,63 @@ export function PlaylistsView({
               </button>
             </form>
           ) : (
-            <div class="section-header">
-              <span class="meta-note">{t.playlistCount(items.length)}</span>
-              {playableTracks.length > 0 && (
-                <button
-                  type="button"
-                  class="lyrics-play-btn"
-                  onClick={() => onPlayAll(playableTracks)}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M8 5.14v14l11-7-11-7z" />
-                  </svg>
-                  <span>{t.playAll}</span>
-                </button>
-              )}
+            <div class="playlist-detail-hero">
+              <PlaylistCover
+                cover={selectedPlaylist.cover}
+                id={selectedPlaylist.id}
+                size="lg"
+                isFolder={childPlaylists.length > 0}
+              />
+              <div class="playlist-detail-hero-info">
+                <span class="meta-note">
+                  {childPlaylists.length > 0
+                    ? `${childPlaylists.length} ንዑስ · ${t.playlistCount(items.length)}`
+                    : t.playlistCount(items.length)}
+                </span>
+                {playableTracks.length > 0 && (
+                  <button
+                    type="button"
+                    class="lyrics-play-btn"
+                    onClick={() => onPlayAll(playableTracks)}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M8 5.14v14l11-7-11-7z" />
+                    </svg>
+                    <span>{t.playAll}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          {items.length === 0 ? (
+          {childPlaylists.length > 0 && (
+            <section class="subplaylists-section">
+              <ul class="muzmur-group-card" role="list">
+                {childPlaylists.map((sub) => (
+                  <li key={sub.id} class="muzmur-group-item">
+                    <button
+                      type="button"
+                      class="muzmur-row playlist-row-with-cover"
+                      onClick={() => onSelectPlaylistId(sub.id)}
+                    >
+                      <PlaylistCover cover={sub.cover} id={sub.id} size="sm" />
+                      <div class="muzmur-row-main">
+                        <span class="muzmur-title">{sub.name}</span>
+                        <span class="muzmur-preview">
+                          {t.playlistCount(sub.muzmurIds.length)}
+                        </span>
+                      </div>
+                      <svg class="row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 18l6-6-6-6" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {items.length === 0 && childPlaylists.length === 0 ? (
             <div class="empty-state">
               <p class="empty-hint">{t.playlistEmptyHint}</p>
             </div>
@@ -284,7 +356,12 @@ export function PlaylistsView({
             <ul class="muzmur-group-card" role="list" ref={listRef}>
               {items.map((entry, idx) => {
                 const { storedId, muzmur: m, version: v } = entry;
-                const isMulti = getVersions(m).length > 1;
+                const versions = getVersions(m);
+                const versionCount = versions.length;
+                const isGroupEntry = selectedPlaylist.builtIn || storedId === m.id;
+                const hasAudio = isGroupEntry
+                  ? versions.some((ver) => Boolean(ver.audio))
+                  : Boolean(v.audio);
                 const isDragging = dragIndex === idx;
                 const isDropTarget =
                   dragIndex !== null && overIndex === idx && dragIndex !== idx;
@@ -326,33 +403,61 @@ export function PlaylistsView({
                     <button
                       type="button"
                       class="muzmur-row"
-                      onClick={() => onSelectMuzmur(m, v.id)}
+                      onClick={() =>
+                        onSelectMuzmur(m, isGroupEntry ? undefined : v.id)
+                      }
                     >
                       <div class="muzmur-row-main">
                         <span class="muzmur-title-line">
-                          <span class="muzmur-title">{v.title || m.title}</span>
-                          {isMulti && (
+                          <span class="muzmur-title">
+                            {isGroupEntry ? m.title : v.title || m.title}
+                          </span>
+                          {!isGroupEntry && versionCount > 1 && (
                             <span class="version-badge">{v.label}</span>
                           )}
                         </span>
                       </div>
-                      {v.audio && (
+                      {(hasAudio || (isGroupEntry && versionCount > 1)) && (
                         <div class="muzmur-row-badges" aria-hidden="true">
-                          <span
-                            class="row-badge row-badge-audio"
-                            title={t.categoryWithAudio}
-                          >
-                            <svg
-                              width="12"
-                              height="12"
-                              viewBox="0 0 14 14"
-                              fill="currentColor"
+                          {hasAudio && (
+                            <span
+                              class="row-badge row-badge-audio"
+                              title={t.categoryWithAudio}
                             >
-                              <rect x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.7" />
-                              <rect x="5.8" y="2" width="2.4" height="10" rx="1.2" />
-                              <rect x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.85" />
-                            </svg>
-                          </span>
+                              <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 14 14"
+                                fill="currentColor"
+                              >
+                                <rect x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.7" />
+                                <rect x="5.8" y="2" width="2.4" height="10" rx="1.2" />
+                                <rect x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.85" />
+                              </svg>
+                            </span>
+                          )}
+                          {isGroupEntry && versionCount > 1 && (
+                            <span
+                              class="row-badge row-badge-versions"
+                              title={t.versionsLabel}
+                            >
+                              <svg
+                                width="11"
+                                height="11"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                                <polyline points="2 17 12 22 22 17" />
+                                <polyline points="2 12 12 17 22 12" />
+                              </svg>
+                              <span>{versionCount}</span>
+                            </span>
+                          )}
                         </div>
                       )}
                     </button>
@@ -475,32 +580,66 @@ export function PlaylistsView({
         </button>
       </div>
 
-      {playlists.length === 0 ? (
+      <div class="filter-segmented-track playlist-tabs-track" role="tablist" aria-label={t.playlistsTitle}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={playlistTab === "builtin"}
+          class={`filter-segmented-btn ${playlistTab === "builtin" ? "active" : ""}`}
+          onClick={() => setPlaylistTab("builtin")}
+        >
+          {t.playlistsTabBuiltIn} ({builtInTopLevel.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={playlistTab === "mine"}
+          class={`filter-segmented-btn ${playlistTab === "mine" ? "active" : ""}`}
+          onClick={() => setPlaylistTab("mine")}
+        >
+          {t.playlistsTabMine} ({userTopLevel.length})
+        </button>
+      </div>
+
+      {visibleTopLevel.length === 0 ? (
         <div class="empty-state">
           <p class="empty-title">{t.playlistsEmptyTitle}</p>
           <p class="empty-hint">{t.playlistsEmptyHint}</p>
         </div>
       ) : (
         <ul class="muzmur-group-card" role="list">
-          {playlists.map((pl) => (
-            <li key={pl.id} class="muzmur-group-item">
-              <button
-                type="button"
-                class="muzmur-row"
-                onClick={() => onSelectPlaylistId(pl.id)}
-              >
-                <div class="muzmur-row-main">
-                  <span class="muzmur-title">{pl.name}</span>
-                  <span class="muzmur-preview">
-                    {t.playlistCount(pl.muzmurIds.length)}
-                  </span>
-                </div>
-                <svg class="row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </button>
-            </li>
-          ))}
+          {visibleTopLevel.map((pl) => {
+            const subs = childrenByParent.get(pl.id) ?? [];
+            const subSongCount = subs.reduce((sum, s) => sum + s.muzmurIds.length, 0);
+            const totalCount = pl.muzmurIds.length + subSongCount;
+            return (
+              <li key={pl.id} class="muzmur-group-item">
+                <button
+                  type="button"
+                  class="muzmur-row playlist-row-with-cover"
+                  onClick={() => onSelectPlaylistId(pl.id)}
+                >
+                  <PlaylistCover
+                    cover={pl.cover}
+                    id={pl.id}
+                    size="md"
+                    isFolder={subs.length > 0}
+                  />
+                  <div class="muzmur-row-main">
+                    <span class="muzmur-title">{pl.name}</span>
+                    <span class="muzmur-preview">
+                      {subs.length > 0
+                        ? `${subs.length} ንዑስ · ${t.playlistCount(totalCount)}`
+                        : t.playlistCount(pl.muzmurIds.length)}
+                    </span>
+                  </div>
+                  <svg class="row-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 

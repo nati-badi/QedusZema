@@ -1,5 +1,6 @@
 title: ጽላት ዘሙሴ
 group: g297
+group-title: ጽላት ዘሙሴ
 version: ቁ 1
 
 ጽላት ዘሙሴ ጽላት/2/

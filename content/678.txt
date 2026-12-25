@@ -1,5 +1,6 @@
 title: ማኅደረ መለኮት
 group: g678
+group-title: ማኅደረ መለኮት
 version: ቁ 1
 
 ማርያም እመብዙኃን /4

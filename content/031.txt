@@ -1,4 +1,7 @@
 title: ሰላም ሰላም ለኪ
+group: g031
+group-title: ሰላም ሰላም ለኪ
+version: ቁ 1
 
 ሰላም /2/ ለኪ ማርያም ሰላም ለኪ
 

@@ -1,5 +1,6 @@
 title: በጎል በጎል
 group: g017
+group-title: በጎል በጎል
 version: ቁ 1
 
 በጎል በጎል ሰበዐ ሰገል /4/

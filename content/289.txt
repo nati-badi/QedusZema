@@ -1,4 +1,7 @@
 title: አብርሒ ጽዮን
+group: g289
+group-title: አብርሒ ጽዮን
+version: ቁ 1
 
 አብርሒ ጽዮን
 ማርያም /3/ አብርሒ ጽዮን/2/

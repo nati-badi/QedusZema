@@ -1,5 +1,6 @@
 title: በቃና ዘገሊላ
 group: g068
+group-title: በቃና ዘገሊላ
 version: ቁ 1
 
 በቃና ዘገሊላ /2/

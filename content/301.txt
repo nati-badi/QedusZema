@@ -1,4 +1,7 @@
 title: ኢትዮጵያ ታበጽህ
+group: g301
+group-title: ኢትዮጵያ ታበጽህ
+version: ቁ 1
 
 ኢትዮጵያ
 ታበፅህ

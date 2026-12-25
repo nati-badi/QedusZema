@@ -1,4 +1,7 @@
 title: ወመኑ መሀሪ
+group: g249
+group-title: ወመኑ መሀሪ
+version: ቁ 1
 
 ወመኑ መሐሪ ዘከማከ /2/
 ወኩሎ ይሴፎ ኪያከ /4/

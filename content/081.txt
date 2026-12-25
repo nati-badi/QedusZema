@@ -1,6 +1,6 @@
 title: ኀዲጎ ተስዓ
 group: g006
-version: ቁ 1
+version: ቁ 3
 
 ኀዲጎ ተሰዓ /4/
 ወተሰዓተ /2/ ተሳተ ነገደ

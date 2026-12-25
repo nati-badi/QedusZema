@@ -66,6 +66,8 @@ export interface Playlist {
   createdAt: number;
   updatedAt: number;
   builtIn?: boolean;
+  parentId?: string;
+  cover?: string;
 }
 
 export interface DraftAudioMeta {
@@ -91,7 +93,7 @@ export interface DraftVersion {
 
 export interface MuzmurDraft {
   id: string;
-  kind: "new" | "edit";
+  kind: "new" | "edit" | "delete";
   /** Original muzmur ID when editing an existing muzmur */
   sourceMuzmurId?: string;
   /** Original version IDs present when the edit started (used to detect removed versions & conflicts) */

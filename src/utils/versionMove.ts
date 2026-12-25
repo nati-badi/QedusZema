@@ -1,5 +1,6 @@
-import type { LocalVersionMove, Muzmur, MuzmurVersion } from "../types";
+import type { LocalVersionMove, Muzmur, MuzmurDraft, MuzmurVersion } from "../types";
 import { defaultVersionLabel, getVersions } from "./muzmur";
+import { draftToMuzmur } from "./autoFormat";
 
 /**
  * Applies local "move muzmur into another as a version" operations on top of the catalog.
@@ -67,6 +68,54 @@ export function applyLocalVersionMoves(
 
     // Remove the moved source as a separate top-level entry
     byId.delete(source.id);
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Applies local admin drafts (new songs, edits, and queued deletes) on top of
+ * the catalog so the admin immediately sees their changes locally before
+ * publishing them individually or in batch.
+ */
+export function applyLocalDrafts(
+  catalogMuzmurs: Muzmur[],
+  drafts: MuzmurDraft[]
+): Muzmur[] {
+  if (drafts.length === 0) return catalogMuzmurs;
+
+  const byId = new Map<string, Muzmur>();
+  for (const m of catalogMuzmurs) {
+    byId.set(m.id, m);
+  }
+
+  for (const draft of drafts) {
+    if (draft.kind === "delete") {
+      if (draft.sourceMuzmurId) {
+        byId.delete(draft.sourceMuzmurId);
+      }
+      continue;
+    }
+
+    if (draft.kind === "edit" && draft.sourceMuzmurId) {
+      if (draft.mergedFromIds) {
+        for (const mergedId of draft.mergedFromIds) {
+          if (mergedId !== draft.sourceMuzmurId) {
+            byId.delete(mergedId);
+          }
+        }
+      }
+      if (draft.title.trim().length > 0 && draft.versions.length > 0) {
+        byId.set(draft.sourceMuzmurId, draftToMuzmur(draft));
+      }
+      continue;
+    }
+
+    if (draft.kind === "new") {
+      if (draft.title.trim().length > 0) {
+        byId.set(draft.id, draftToMuzmur(draft));
+      }
+    }
   }
 
   return Array.from(byId.values());

@@ -1,5 +1,6 @@
 title: እንዘ ስውር
 group: g073
+group-title: እንዘ ስውር
 version: ቁ 1
 
 እንዘ ስውር እምኔነ ይእዜሰ ክሱተ ኮነ /2/

@@ -1,4 +1,7 @@
 title: ውእቱ ሊቆሙ
+group: g258
+group-title: ውእቱ ሊቆሙ
+version: ቁ 1
 
 ውእቱ ሊቆሙ ለመላእክት ወመልአኮሙ
 ስሙ ሚካኤል /2/

@@ -1,5 +1,6 @@
 title: ሖረ ኢየሱስ
 group: g066
+group-title: ሖረ ኢየሱስ
 version: ቁ 1
 length: short
 
