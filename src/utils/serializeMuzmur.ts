@@ -1,5 +1,11 @@
-import type { DraftVersion, Muzmur, MuzmurVersion } from "../types";
+import type { DraftVersion, Muzmur, MuzmurVersion, SyncedLyricCue } from "../types";
 import { defaultVersionLabel, getVersions } from "./muzmur";
+import {
+  formatSyncTimestamp,
+  normalizeSyncedLyrics,
+  parseSyncCueLine,
+  SYNC_MARKER,
+} from "./syncedLyrics";
 
 const VERSE_MARKER = "አዝ፡-";
 const TRANSLATION_MARKER = "--- ትርጉም ---";
@@ -80,6 +86,17 @@ export function serializeDraftVersionToTxt(
     lines.push(...translationLines);
   }
 
+  const syncedCues = normalizeSyncedLyrics(v.syncedLyrics);
+  if (syncedCues && syncedCues.length > 0) {
+    if (lines.length > 0 && lines[lines.length - 1] !== "") {
+      lines.push("");
+    }
+    lines.push(SYNC_MARKER);
+    for (const cue of syncedCues) {
+      lines.push(`${formatSyncTimestamp(cue.time)} ${cue.lineIndex}`);
+    }
+  }
+
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
@@ -134,12 +151,22 @@ export function normalizeTxtForConflictCheck(rawContent: string): string {
   const refrain: string[] = [];
   const verses: string[][] = [];
   const translation: string[] = [];
-  let mode: "refrain" | "verse" | "translation" = "refrain";
+  const syncedLyrics: SyncedLyricCue[] = [];
+  let mode: "refrain" | "verse" | "translation" | "sync" = "refrain";
   let currentVerse: string[] | null = null;
 
   for (; idx < rawLines.length; idx++) {
     const line = rawLines[idx].replace(/\s+/g, " ").trim();
     if (!line) continue;
+    if (line.toLowerCase() === SYNC_MARKER) {
+      mode = "sync";
+      continue;
+    }
+    if (mode === "sync") {
+      const cue = parseSyncCueLine(line);
+      if (cue) syncedLyrics.push(cue);
+      continue;
+    }
     if (line === TRANSLATION_MARKER) {
       mode = "translation";
       continue;
@@ -168,6 +195,7 @@ export function normalizeTxtForConflictCheck(rawContent: string): string {
     refrain,
     verses: verses.filter((v) => v.length > 0),
     translation,
+    syncedLyrics: normalizeSyncedLyrics(syncedLyrics) ?? [],
   });
 }
 
@@ -188,6 +216,7 @@ export function fingerprintMuzmurVersion(
     translation: (v.translation ?? [])
       .map((l) => l.replace(/\s+/g, " ").trim())
       .filter(Boolean),
+    syncedLyrics: normalizeSyncedLyrics(v.syncedLyrics) ?? [],
   });
 }
 

@@ -20,6 +20,7 @@ export function getVersions(muzmur: Muzmur): MuzmurVersion[] {
       translation: muzmur.translation,
       melody: muzmur.melody ?? null,
       audio: muzmur.audio,
+      syncedLyrics: muzmur.syncedLyrics ?? null,
     },
   ];
 }
@@ -30,6 +31,7 @@ export function normalizeMuzmur(raw: Muzmur): Muzmur {
       ...v,
       label: v.label?.trim() || defaultVersionLabel(i),
       melody: v.melody ?? null,
+      syncedLyrics: v.syncedLyrics ?? null,
     }));
     const first = versions[0];
     return {
@@ -42,6 +44,7 @@ export function normalizeMuzmur(raw: Muzmur): Muzmur {
       translation: raw.translation ?? first.translation,
       melody: raw.melody ?? first.melody ?? null,
       audio: raw.audio ?? first.audio,
+      syncedLyrics: raw.syncedLyrics ?? first.syncedLyrics ?? null,
       versions,
     };
   }
@@ -49,6 +52,7 @@ export function normalizeMuzmur(raw: Muzmur): Muzmur {
   return {
     ...raw,
     melody: raw.melody ?? null,
+    syncedLyrics: raw.syncedLyrics ?? null,
     versions: getVersions(raw),
   };
 }

@@ -20,7 +20,24 @@ const AUDIO_EXTENSIONS = new Set([
 
 const VERSE_MARKER = "አዝ፡-";
 const TRANSLATION_MARKER = "--- ትርጉም ---";
+const SYNC_MARKER = "--- sync ---";
+const SYNC_LINE_REGEX = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(-?\d+)(?:\s*\|.*)?$/;
 const AUDIO_REPO_WARN_BYTES = 850 * 1024 * 1024; // 850 MB
+
+function parseSyncCueLine(line) {
+  const match = line.trim().match(SYNC_LINE_REGEX);
+  if (!match) return null;
+  const mins = Number.parseInt(match[1], 10);
+  const secs = Number.parseInt(match[2], 10);
+  const fracRaw = match[3] ?? "0";
+  const frac = Number.parseInt(fracRaw.padEnd(3, "0").slice(0, 3), 10) / 1000;
+  const lineIndex = Number.parseInt(match[4], 10);
+  if (!Number.isFinite(mins) || !Number.isFinite(secs) || !Number.isFinite(lineIndex) || lineIndex < -1) {
+    return null;
+  }
+  const time = Math.round((mins * 60 + secs + frac) * 100) / 100;
+  return { time, lineIndex };
+}
 
 function parseArgs(argv) {
   const args = {
@@ -165,6 +182,7 @@ function parseMuzmurText(rawContent, fileName) {
   const refrain = [];
   const verses = [];
   const translation = [];
+  const syncedLyrics = [];
 
   let mode = "refrain";
   let currentVerse = null;
@@ -172,6 +190,17 @@ function parseMuzmurText(rawContent, fileName) {
   for (; idx < rawLines.length; idx++) {
     const line = collapseSpaces(rawLines[idx]);
     if (line === "") continue;
+
+    if (line.toLowerCase() === SYNC_MARKER) {
+      mode = "sync";
+      continue;
+    }
+
+    if (mode === "sync") {
+      const cue = parseSyncCueLine(line);
+      if (cue) syncedLyrics.push(cue);
+      continue;
+    }
 
     if (line === TRANSLATION_MARKER) {
       mode = "translation";
@@ -187,7 +216,6 @@ function parseMuzmurText(rawContent, fileName) {
       mode = "verse";
       currentVerse = [];
       verses.push(currentVerse);
-
       const rest = collapseSpaces(line.slice(VERSE_MARKER.length));
       if (rest) {
         currentVerse.push(rest);
@@ -213,6 +241,8 @@ function parseMuzmurText(rawContent, fileName) {
   const lineCount = refrain.length + verseLineCount;
   const length = lengthOverride ?? (lineCount <= 4 ? "short" : "long");
 
+  syncedLyrics.sort((a, b) => a.time - b.time);
+
   return {
     errors,
     data: {
@@ -223,6 +253,7 @@ function parseMuzmurText(rawContent, fileName) {
       verses: nonEmptyVerses,
       translation: translation.length > 0 ? translation : null,
       melody,
+      syncedLyrics: syncedLyrics.length > 0 ? syncedLyrics : null,
       group,
       groupTitle,
       versionLabel,
@@ -352,6 +383,7 @@ function buildCatalogFromEntries(parsedEntries, problems) {
         verses: e.verses,
         translation: e.translation,
         ...(e.melody ? { melody: e.melody } : {}),
+        ...(e.syncedLyrics ? { syncedLyrics: e.syncedLyrics } : {}),
         audio: e.audio,
       });
     } else {
@@ -366,6 +398,7 @@ function buildCatalogFromEntries(parsedEntries, problems) {
         verses: e.verses,
         translation: e.translation,
         ...(e.melody ? { melody: e.melody } : {}),
+        ...(e.syncedLyrics ? { syncedLyrics: e.syncedLyrics } : {}),
         audio: e.audio,
       }));
       const first = versions[0];
@@ -381,6 +414,7 @@ function buildCatalogFromEntries(parsedEntries, problems) {
         verses: first.verses,
         translation: first.translation,
         ...(first.melody ? { melody: first.melody } : {}),
+        ...(first.syncedLyrics ? { syncedLyrics: first.syncedLyrics } : {}),
         audio: first.audio,
         versions,
       });

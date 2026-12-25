@@ -266,6 +266,7 @@ export function createEmptyDraftVersion(index: number): DraftVersion {
     melody: "",
     lengthOverride: "auto",
     audio: null,
+    syncedLyrics: null,
   };
 }
 
@@ -304,6 +305,7 @@ export function muzmurVersionToDraftVersion(
           existingAudio: v.audio,
         }
       : null,
+    syncedLyrics: v.syncedLyrics ?? null,
   };
 }
 
@@ -391,6 +393,7 @@ export function draftVersionToMuzmurVersion(
     translation: translationLines.length > 0 ? translationLines : null,
     melody: v.melody.trim() || null,
     audio,
+    syncedLyrics: v.syncedLyrics && v.syncedLyrics.length > 0 ? v.syncedLyrics : null,
   };
 }
 
@@ -413,6 +416,7 @@ export function draftToMuzmur(
     translation: first?.translation ?? null,
     melody: first?.melody ?? null,
     audio: first?.audio ?? null,
+    syncedLyrics: first?.syncedLyrics ?? null,
     versions,
   };
 }

@@ -4,6 +4,13 @@ export interface AudioInfo {
   hash: string;
 }
 
+export interface SyncedLyricCue {
+  /** Timestamp in seconds (e.g. 12.45) */
+  time: number;
+  /** 0-based index into flattened lines [refrain..., ...verses.flat()], or -1 for instrumental pause */
+  lineIndex: number;
+}
+
 export interface MuzmurVersion {
   id: string;
   label: string;
@@ -15,6 +22,7 @@ export interface MuzmurVersion {
   translation: string[] | null;
   melody?: string | null;
   audio: AudioInfo | null;
+  syncedLyrics?: SyncedLyricCue[] | null;
 }
 
 export interface Muzmur {
@@ -27,6 +35,7 @@ export interface Muzmur {
   translation: string[] | null;
   melody?: string | null;
   audio: AudioInfo | null;
+  syncedLyrics?: SyncedLyricCue[] | null;
   versions?: MuzmurVersion[];
 }
 
@@ -89,6 +98,7 @@ export interface DraftVersion {
   melody: string;
   lengthOverride: "auto" | "short" | "long";
   audio: DraftAudioMeta | null;
+  syncedLyrics?: SyncedLyricCue[] | null;
 }
 
 export interface MuzmurDraft {

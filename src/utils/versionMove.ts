@@ -63,6 +63,7 @@ export function applyLocalVersionMoves(
       translation: first.translation,
       melody: first.melody ?? null,
       audio: first.audio,
+      syncedLyrics: first.syncedLyrics ?? null,
       versions: combinedVersions,
     });
 
