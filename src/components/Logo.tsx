@@ -22,18 +22,9 @@ export function Logo({ size = "sm", label = "ቅዱስ ዜማ" }: LogoProps) {
         <rect class="qz-pulse-bar qz-pulse-2" x="9" y="5" width="4" height="26" rx="2" />
         <rect class="qz-pulse-bar qz-pulse-3" x="16" y="10" width="4" height="18" rx="2" />
       </svg>
-      <span class="qz-logo-hero" aria-hidden="true">
-        ቅ
-      </span>
-      <span class="qz-logo-babies" aria-hidden="true">
-        <span class="qz-logo-word-top">
-          <span class="qz-baby qz-baby-1">ዱ</span>
-          <span class="qz-baby qz-baby-2">ስ</span>
-        </span>
-        <span class="qz-logo-word-bottom">
-          <span class="qz-baby qz-baby-3">ዜ</span>
-          <span class="qz-baby qz-baby-4">ማ</span>
-        </span>
+      <span class="qz-logo-words" aria-hidden="true">
+        <span class="qz-logo-word-primary">ቅዱስ</span>
+        <span class="qz-logo-word-secondary">ዜማ</span>
       </span>
     </span>
   );
