@@ -4526,7 +4526,14 @@ textarea:focus-visible {
 .playlist-row-with-cover {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 12px;
+}
+
+.playlist-row-with-cover .muzmur-row-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
 }
 
 .playlist-detail-hero {

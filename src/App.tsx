@@ -127,7 +127,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<TabId>("muzmurs");
+  const [activeTab, setActiveTab] = useState<TabId>("playlists");
   const [searchQuery, setSearchQuery] = useState("");
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
