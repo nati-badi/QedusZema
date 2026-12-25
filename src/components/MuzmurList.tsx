@@ -58,6 +58,7 @@ export function MuzmurList({
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -135,7 +136,6 @@ export function MuzmurList({
 
   const canShowRail =
     !isSearching &&
-    !searchFocused &&
     !filterOpen &&
     indexLetters.length >= 2;
 
@@ -272,6 +272,7 @@ export function MuzmurList({
   const handleRailPointerDown = (e: PointerEvent) => {
     if (!canShowRail) return;
     e.preventDefault();
+    searchInputRef.current?.blur();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
@@ -368,6 +369,7 @@ export function MuzmurList({
               <path d="M21 21l-4.35-4.35" />
             </svg>
             <input
+              ref={searchInputRef}
               type="text"
               inputMode="search"
               enterKeyHint="search"
