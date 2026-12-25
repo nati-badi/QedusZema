@@ -58,6 +58,9 @@ import { useDownloads } from "./hooks/useDownloads";
 import { useUserData } from "./hooks/useUserData";
 import { useDrafts } from "./hooks/useDrafts";
 import { useAdmin } from "./hooks/useAdmin";
+import { useBackButton } from "./hooks/useBackButton";
+import { usePullToRefresh } from "./hooks/usePullToRefresh";
+import { haptic } from "./utils/haptics";
 import {
   publishDraftsBatchToGitHub,
   publishDraftToGitHub,
@@ -110,6 +113,28 @@ function readStoredFontSize(): number {
   return 19;
 }
 
+function shouldIgnoreTabSwipeTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (
+    target.closest(
+      '.mini-player, .alpha-rail, input, textarea, select, [role="slider"], [contenteditable="true"], [role="dialog"], .action-sheet, .modal-backdrop'
+    )
+  ) {
+    return true;
+  }
+  let el: Element | null = target;
+  while (el && el !== document.body) {
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const style = window.getComputedStyle(el);
+      if (style.overflowX === "auto" || style.overflowX === "scroll") {
+        return true;
+      }
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
 export function App() {
   const [language, setLanguage] = useState<Language>(() =>
     readStored(STORAGE_LANG, ["en", "am"] as const, "en")
@@ -152,7 +177,18 @@ export function App() {
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
   const [deletingMuzmur, setDeletingMuzmur] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [tabSwipeDir, setTabSwipeDir] = useState<"left" | "right" | null>(null);
   const lastCatalogCheckRef = useRef<number>(0);
+  const tabTouchStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+  } | null>(null);
+  const tabScrollRef = useRef<Partial<Record<TabId, number>>>({});
+  const lyricsReturnScrollRef = useRef<number | null>(null);
+  const playlistReturnScrollRef = useRef<number | null>(null);
+  const prevHadLyricsRef = useRef(false);
+  const prevPlaylistIdRef = useRef<string | null>(null);
 
   const t = translations[language];
   const draftsState = useDrafts();
@@ -498,6 +534,7 @@ export function App() {
 
   const toggleMuzmurFavorite = useCallback(
     (m: Muzmur) => {
+      haptic("success");
       const relatedIds = getVersions(m)
         .map((v) => v.id)
         .filter((id) => id !== m.id);
@@ -613,11 +650,64 @@ export function App() {
 
   const openMuzmur = (m: Muzmur, versionId?: string) => {
     const targetVersionId = versionId ?? null;
+    if (!selectedRoute) {
+      lyricsReturnScrollRef.current = window.scrollY;
+    }
     setDeleteError(null);
     setSelectedRoute({ id: m.id, versionId: targetVersionId });
     window.location.hash = buildMuzmurHash(m, targetVersionId);
     window.scrollTo({ top: 0 });
   };
+
+  // Restore list scroll position when returning from LyricsView (via UI back or system back)
+  useEffect(() => {
+    const hasLyrics = Boolean(resolvedSelection);
+    if (prevHadLyricsRef.current && !hasLyrics && lyricsReturnScrollRef.current !== null) {
+      const y = lyricsReturnScrollRef.current;
+      lyricsReturnScrollRef.current = null;
+      requestAnimationFrame(() => window.scrollTo({ top: y }));
+    }
+    prevHadLyricsRef.current = hasLyrics;
+  }, [resolvedSelection]);
+
+  const handleSelectPlaylistId = useCallback((id: string | null) => {
+    if (id !== null && selectedPlaylistId === null) {
+      playlistReturnScrollRef.current = window.scrollY;
+      window.scrollTo({ top: 0 });
+    }
+    setSelectedPlaylistId(id);
+  }, [selectedPlaylistId]);
+
+  // Restore playlists scroll position when returning from a playlist detail
+  useEffect(() => {
+    if (
+      prevPlaylistIdRef.current !== null &&
+      selectedPlaylistId === null &&
+      playlistReturnScrollRef.current !== null
+    ) {
+      const y = playlistReturnScrollRef.current;
+      playlistReturnScrollRef.current = null;
+      requestAnimationFrame(() => window.scrollTo({ top: y }));
+    }
+    prevPlaylistIdRef.current = selectedPlaylistId;
+  }, [selectedPlaylistId]);
+
+  // Integrate sub-views with the system Back button / edge-swipe back
+  useBackButton(
+    activeTab === "playlists" && selectedPlaylistId !== null,
+    () => setSelectedPlaylistId(null),
+    "playlist-detail"
+  );
+  useBackButton(
+    activeTab === "settings" && settingsSection !== null,
+    () => setSettingsSection(null),
+    "settings-section"
+  );
+  useBackButton(
+    Boolean(editingDraft && admin.isAdmin),
+    () => setEditingDraft(null),
+    "editor"
+  );
 
   const handleSelectVersion = (versionId: string) => {
     if (!resolvedSelection) return;
@@ -638,7 +728,32 @@ export function App() {
     }
   };
 
-  const handleSelectTab = (tab: TabId) => {
+  const handleSelectTab = (tab: TabId, swipeDir: "left" | "right" | null = null) => {
+    const isTopLevelCurrent =
+      tab === activeTab &&
+      !selectedRoute &&
+      !editingDraft &&
+      settingsSection === null &&
+      selectedPlaylistId === null;
+
+    if (isTopLevelCurrent) {
+      haptic("light");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    haptic("light");
+    if (
+      !selectedRoute &&
+      !editingDraft &&
+      settingsSection === null &&
+      selectedPlaylistId === null
+    ) {
+      tabScrollRef.current[activeTab] = window.scrollY;
+    }
+
+    lyricsReturnScrollRef.current = null;
+    setTabSwipeDir(swipeDir);
     setActiveTab(tab);
     setEditingDraft(null);
     setSettingsSection(null);
@@ -646,7 +761,78 @@ export function App() {
     if (selectedRoute) {
       closeMuzmur();
     }
-    window.scrollTo({ top: 0 });
+
+    const savedY = tabScrollRef.current[tab] ?? 0;
+    requestAnimationFrame(() => window.scrollTo({ top: savedY }));
+  };
+
+  const visibleTabs = useMemo<TabId[]>(
+    () =>
+      admin.isAdmin
+        ? ["muzmurs", "favorites", "playlists", "add", "settings"]
+        : ["muzmurs", "favorites", "playlists", "settings"],
+    [admin.isAdmin]
+  );
+
+  const canSwipeTabs =
+    !loading &&
+    !error &&
+    !(editingDraft && admin.isAdmin) &&
+    !resolvedSelection &&
+    !playerOpen &&
+    !playlistSheetTarget &&
+    !moveSheetState.open &&
+    !(activeTab === "playlists" && selectedPlaylistId !== null) &&
+    !(activeTab === "settings" && settingsSection !== null);
+
+  const canPullToRefresh =
+    canSwipeTabs &&
+    isOnline &&
+    (activeTab === "muzmurs" || activeTab === "playlists");
+
+  const pullRefresh = usePullToRefresh(canPullToRefresh, () =>
+    loadCatalog(true)
+  );
+
+  const handleAppTouchStart = (e: TouchEvent) => {
+    if (!canSwipeTabs || e.touches.length !== 1) {
+      tabTouchStartRef.current = null;
+      return;
+    }
+    if (shouldIgnoreTabSwipeTarget(e.target)) {
+      tabTouchStartRef.current = null;
+      return;
+    }
+    tabTouchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      time: performance.now(),
+    };
+  };
+
+  const handleAppTouchEnd = (e: TouchEvent) => {
+    const start = tabTouchStartRef.current;
+    tabTouchStartRef.current = null;
+    if (!start || !canSwipeTabs || e.changedTouches.length !== 1) return;
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    const dt = Math.max(1, performance.now() - start.time);
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+
+    const isHorizontalSwipe =
+      absDx > absDy * 1.4 && (absDx > 56 || (absDx > 36 && absDx / dt > 0.35));
+    if (!isHorizontalSwipe) return;
+
+    const currentIdx = visibleTabs.indexOf(activeTab);
+    if (currentIdx < 0) return;
+
+    if (dx < 0 && currentIdx < visibleTabs.length - 1) {
+      handleSelectTab(visibleTabs[currentIdx + 1], "left");
+    } else if (dx > 0 && currentIdx > 0) {
+      handleSelectTab(visibleTabs[currentIdx - 1], "right");
+    }
   };
 
   const openEditorForMuzmur = (m: Muzmur, versionId?: string | null) => {
@@ -720,13 +906,40 @@ export function App() {
     (activeTab === "playlists" && selectedPlaylistId !== null);
 
   return (
-    <div class={`app-shell ${player.currentTrack ? "has-mini-player" : ""}`}>
+    <div
+      class={`app-shell ${player.currentTrack ? "has-mini-player" : ""}`}
+      onTouchStart={handleAppTouchStart}
+      onTouchEnd={handleAppTouchEnd}
+      onTouchCancel={() => {
+        tabTouchStartRef.current = null;
+      }}
+    >
       {!hasCustomTopBar && (
         <TopBar
           t={t}
           showBack={false}
           onBack={handleTopBack}
         />
+      )}
+
+      {(pullRefresh.pullDistance > 4 || pullRefresh.refreshing) && (
+        <div
+          class={`pull-refresh-indicator ${pullRefresh.refreshing ? "is-refreshing" : ""} ${pullRefresh.ready ? "is-ready" : ""}`}
+          style={{
+            transform: `translate3d(-50%, ${Math.round(pullRefresh.pullDistance)}px, 0)`,
+            opacity: Math.min(1, pullRefresh.pullDistance / 36),
+          }}
+          aria-hidden="true"
+        >
+          <span
+            class="pull-refresh-spinner"
+            style={
+              pullRefresh.refreshing
+                ? undefined
+                : { transform: `rotate(${Math.round(pullRefresh.pullDistance * 4)}deg)` }
+            }
+          />
+        </div>
       )}
 
       {!isOnline && (
@@ -792,6 +1005,8 @@ export function App() {
           onFontSizeChange={setFontSize}
           currentPlayingVersionId={player.currentTrack?.versionId ?? null}
           isPlaying={player.isPlaying}
+          currentTime={player.currentTime}
+          onSeekTo={player.seekTo}
           onPlayVersion={handlePlayVersion}
           isFavorite={isMuzmurFavorite(resolvedSelection.muzmur)}
           onToggleFavorite={() => toggleMuzmurFavorite(resolvedSelection.muzmur)}
@@ -832,77 +1047,85 @@ export function App() {
             return () => openMuzmur(next.muzmur, next.matchedVersionId);
           })()}
         />
-      ) : activeTab === "add" && admin.isAdmin ? (
-        <AddView
-          t={t}
-          drafts={draftsState.drafts}
-          localMoves={draftsState.localMoves}
-          muzmurs={muzmurs}
-          isOnline={isOnline}
-          audioRepoSizeMB={admin.audioRepoSizeMB}
-          audioRepoWarning={admin.audioRepoWarning}
-          onCreateNewDraft={openNewDraftEditor}
-          onOpenDraft={(d) => {
-            if (d.kind === "delete") return;
-            setEditingDraft(d);
-            window.scrollTo({ top: 0 });
-          }}
-          onDeleteDraft={(id) => void draftsState.deleteDraft(id)}
-          onPublishDrafts={handlePublishDraftsBatch}
-          onOpenMoveSheet={() => setMoveSheetState({ open: true })}
-          onUndoMove={(id) => void draftsState.undoVersionMove(id)}
-          onOpenMuzmur={(m) => openMuzmur(m)}
-        />
-      ) : activeTab === "favorites" ? (
-        <FavoritesView
-          t={t}
-          favorites={favoriteMuzmurs}
-          onSelectMuzmur={(m) => openMuzmur(m)}
-          onPlayAll={handlePlayAll}
-        />
-      ) : activeTab === "playlists" ? (
-        <PlaylistsView
-          t={t}
-          playlists={[...builtInPlaylists, ...userData.playlists]}
-          muzmurs={muzmurs}
-          selectedPlaylistId={selectedPlaylistId}
-          onSelectPlaylistId={setSelectedPlaylistId}
-          onCreatePlaylist={userData.createPlaylist}
-          onRenamePlaylist={userData.renamePlaylist}
-          onDeletePlaylist={userData.deletePlaylist}
-          onRemoveFromPlaylist={userData.removeMuzmurFromPlaylist}
-          onReorderInPlaylist={userData.reorderMuzmurInPlaylist}
-          onSelectMuzmur={openMuzmur}
-          onPlayAll={handlePlayAll}
-        />
-      ) : activeTab === "settings" ? (
-        <SettingsView
-          t={t}
-          activeSection={settingsSection}
-          onSelectSection={setSettingsSection}
-          language={language}
-          onLanguageChange={setLanguage}
-          theme={theme}
-          onThemeChange={setTheme}
-          fontSize={fontSize}
-          onFontSizeChange={setFontSize}
-          downloads={downloads}
-          isOnline={isOnline}
-          admin={admin}
-        />
       ) : (
-        <MuzmurList
-          t={t}
-          items={filteredItems}
-          totalCount={muzmurs.length}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          lengthFilter={lengthFilter}
-          onLengthFilterChange={setLengthFilter}
-          categoryFilter={categoryFilter}
-          onCategoryFilterChange={setCategoryFilter}
-          onSelectMuzmur={openMuzmur}
-        />
+        <div
+          key={activeTab}
+          class={`tab-swipe-panel ${tabSwipeDir ? `tab-swipe-${tabSwipeDir}` : ""}`}
+          onAnimationEnd={() => setTabSwipeDir(null)}
+        >
+          {activeTab === "add" && admin.isAdmin ? (
+            <AddView
+              t={t}
+              drafts={draftsState.drafts}
+              localMoves={draftsState.localMoves}
+              muzmurs={muzmurs}
+              isOnline={isOnline}
+              audioRepoSizeMB={admin.audioRepoSizeMB}
+              audioRepoWarning={admin.audioRepoWarning}
+              onCreateNewDraft={openNewDraftEditor}
+              onOpenDraft={(d) => {
+                if (d.kind === "delete") return;
+                setEditingDraft(d);
+                window.scrollTo({ top: 0 });
+              }}
+              onDeleteDraft={(id) => void draftsState.deleteDraft(id)}
+              onPublishDrafts={handlePublishDraftsBatch}
+              onOpenMoveSheet={() => setMoveSheetState({ open: true })}
+              onUndoMove={(id) => void draftsState.undoVersionMove(id)}
+              onOpenMuzmur={(m) => openMuzmur(m)}
+            />
+          ) : activeTab === "favorites" ? (
+            <FavoritesView
+              t={t}
+              favorites={favoriteMuzmurs}
+              onSelectMuzmur={(m) => openMuzmur(m)}
+              onPlayAll={handlePlayAll}
+            />
+          ) : activeTab === "playlists" ? (
+            <PlaylistsView
+              t={t}
+              playlists={[...builtInPlaylists, ...userData.playlists]}
+              muzmurs={muzmurs}
+              selectedPlaylistId={selectedPlaylistId}
+              onSelectPlaylistId={handleSelectPlaylistId}
+              onCreatePlaylist={userData.createPlaylist}
+              onRenamePlaylist={userData.renamePlaylist}
+              onDeletePlaylist={userData.deletePlaylist}
+              onRemoveFromPlaylist={userData.removeMuzmurFromPlaylist}
+              onReorderInPlaylist={userData.reorderMuzmurInPlaylist}
+              onSelectMuzmur={openMuzmur}
+              onPlayAll={handlePlayAll}
+            />
+          ) : activeTab === "settings" ? (
+            <SettingsView
+              t={t}
+              activeSection={settingsSection}
+              onSelectSection={setSettingsSection}
+              language={language}
+              onLanguageChange={setLanguage}
+              theme={theme}
+              onThemeChange={setTheme}
+              fontSize={fontSize}
+              onFontSizeChange={setFontSize}
+              downloads={downloads}
+              isOnline={isOnline}
+              admin={admin}
+            />
+          ) : (
+            <MuzmurList
+              t={t}
+              items={filteredItems}
+              totalCount={muzmurs.length}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              lengthFilter={lengthFilter}
+              onLengthFilterChange={setLengthFilter}
+              categoryFilter={categoryFilter}
+              onCategoryFilterChange={setCategoryFilter}
+              onSelectMuzmur={openMuzmur}
+            />
+          )}
+        </div>
       )}
 
       <MiniPlayer

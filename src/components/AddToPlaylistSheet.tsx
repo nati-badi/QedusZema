@@ -2,6 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion, Playlist } from "../types";
 import type { Strings } from "../i18n";
 import { getVersions } from "../utils/muzmur";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { useBackButton } from "../hooks/useBackButton";
 
 export interface PlaylistSheetTarget {
   muzmur: Muzmur;
@@ -26,6 +28,8 @@ export function AddToPlaylistSheet({
   onCreatePlaylist,
 }: AddToPlaylistSheetProps) {
   const [newName, setNewName] = useState("");
+  const sheetSwipe = useSheetSwipeDismiss(Boolean(target), onClose);
+  useBackButton(Boolean(target), onClose, "playlist-sheet");
 
   useEffect(() => {
     if (!target) return;
@@ -61,7 +65,12 @@ export function AddToPlaylistSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="modal-sheet">
+      <div
+        ref={sheetSwipe.sheetRef}
+        class={`modal-sheet ${sheetSwipe.sheetClassName}`}
+        style={sheetSwipe.sheetStyle}
+        onClickCapture={sheetSwipe.onClickCapture}
+      >
         <div class="sheet-grabber" aria-hidden="true" />
         <div class="modal-sheet-header">
           <h3 class="modal-sheet-title">{t.addToPlaylist}</h3>

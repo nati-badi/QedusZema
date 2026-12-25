@@ -4,6 +4,8 @@ import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { useBackButton } from "../hooks/useBackButton";
 
 const WAVE_BAR_COUNT = 36;
 const VOLUME_STEPS = 10;
@@ -53,6 +55,11 @@ export function FullPlayer({
 
   const trackId = player.currentTrack?.versionId ?? "";
   const waveBars = useMemo(() => generateWaveform(trackId), [trackId]);
+  const sheetSwipe = useSheetSwipeDismiss(
+    isOpen && Boolean(player.currentTrack),
+    onClose
+  );
+  useBackButton(isOpen && Boolean(player.currentTrack), onClose, "full-player");
 
   useEffect(() => {
     if (!isOpen) {
@@ -159,7 +166,12 @@ export function FullPlayer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="full-player-sheet">
+      <div
+        ref={sheetSwipe.sheetRef}
+        class={`full-player-sheet ${sheetSwipe.sheetClassName}`}
+        style={sheetSwipe.sheetStyle}
+        onClickCapture={sheetSwipe.onClickCapture}
+      >
         <div class="sheet-grabber" aria-hidden="true" />
         <div class="full-player-header">
           <button

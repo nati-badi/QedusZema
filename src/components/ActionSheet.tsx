@@ -1,5 +1,7 @@
 import { useEffect } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { useBackButton } from "../hooks/useBackButton";
 
 export interface ActionSheetItem {
   id: string;
@@ -35,6 +37,9 @@ export function ActionSheet({
   dangerItems = [],
   children,
 }: ActionSheetProps) {
+  const sheetSwipe = useSheetSwipeDismiss(isOpen, onClose);
+  useBackButton(isOpen, onClose, "action-sheet");
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -56,7 +61,12 @@ export function ActionSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="modal-sheet action-sheet">
+      <div
+        ref={sheetSwipe.sheetRef}
+        class={`modal-sheet action-sheet ${sheetSwipe.sheetClassName}`}
+        style={sheetSwipe.sheetStyle}
+        onClickCapture={sheetSwipe.onClickCapture}
+      >
         <div class="sheet-grabber" aria-hidden="true" />
         <div class="modal-sheet-header">
           <div class="action-sheet-heading">

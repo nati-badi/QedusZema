@@ -84,6 +84,7 @@ export interface PlayerState {
   setVolume: (vol: number) => void;
   toggleMute: () => void;
   retry: () => void;
+  dismiss: () => void;
 }
 
 export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
@@ -367,6 +368,29 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     }
   }, [currentTrack, loadAndPlay]);
 
+  const dismiss = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore if media isn't seekable
+      }
+    }
+    setCurrentVersionId(null);
+    setCustomQueueVersionIds(null);
+    setIsPlaying(false);
+    setIsLoading(false);
+    setError(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = "none";
+      navigator.mediaSession.metadata = null;
+    }
+  }, []);
+
   // Attach HTMLAudioElement event listeners once
   useEffect(() => {
     const audio = audioRef.current;
@@ -585,5 +609,6 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     setVolume,
     toggleMute,
     retry,
+    dismiss,
   };
 }

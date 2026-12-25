@@ -3,6 +3,8 @@ import type { Muzmur } from "../types";
 import type { Strings } from "../i18n";
 import { normalizeAmharicForSearch } from "../utils/amharic";
 import { defaultVersionLabel, getVersions } from "../utils/muzmur";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { useBackButton } from "../hooks/useBackButton";
 
 interface MoveVersionSheetProps {
   t: Strings;
@@ -33,6 +35,8 @@ export function MoveVersionSheet({
   const [targetQuery, setTargetQuery] = useState("");
   const [versionLabel, setVersionLabel] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const sheetSwipe = useSheetSwipeDismiss(isOpen, onClose);
+  useBackButton(isOpen, onClose, "move-sheet");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,7 +122,12 @@ export function MoveVersionSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="modal-sheet move-version-sheet">
+      <div
+        ref={sheetSwipe.sheetRef}
+        class={`modal-sheet move-version-sheet ${sheetSwipe.sheetClassName}`}
+        style={sheetSwipe.sheetStyle}
+        onClickCapture={sheetSwipe.onClickCapture}
+      >
         <div class="sheet-grabber" aria-hidden="true" />
         <div class="modal-sheet-header">
           <h3 class="modal-sheet-title">{t.moveSheetTitle}</h3>
