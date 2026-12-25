@@ -19,6 +19,7 @@ import { formatBytes, resolveAudioAbsoluteUrl } from "../utils/db";
 import { defaultVersionLabel } from "../utils/muzmur";
 import { LyricsView } from "./LyricsView";
 import { ScanPhotoPanel, type ApplyTarget } from "./ScanPhotoPanel";
+import { SyncLyricsRecorder } from "./SyncLyricsRecorder";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
@@ -167,7 +168,9 @@ export function MuzmurEditor({
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [previewPlayingVersionId, setPreviewPlayingVersionId] = useState<string | null>(null);
   const [previewIsPlaying, setPreviewIsPlaying] = useState(false);
+  const [previewCurrentTime, setPreviewCurrentTime] = useState(0);
   const [previewFavorite, setPreviewFavorite] = useState(false);
+  const [syncRecorderOpen, setSyncRecorderOpen] = useState(false);
 
   // Element refs for manual focus buttons
   const refrainRef = useRef<HTMLTextAreaElement | null>(null);
@@ -696,6 +699,9 @@ export function MuzmurEditor({
       previewAudioRef.current.addEventListener("play", () => {
         setPreviewIsPlaying(true);
       });
+      previewAudioRef.current.addEventListener("timeupdate", () => {
+        setPreviewCurrentTime(previewAudioRef.current?.currentTime ?? 0);
+      });
     }
     const audioEl = previewAudioRef.current;
     const src = version.audio.url.startsWith("blob:")
@@ -709,11 +715,19 @@ export function MuzmurEditor({
 
     if (audioEl.src !== src) {
       audioEl.src = src;
+      setPreviewCurrentTime(0);
     }
     setPreviewPlayingVersionId(version.id);
     void audioEl.play().catch(() => {
       setPreviewIsPlaying(false);
     });
+  };
+
+  const handlePreviewSeek = (time: number) => {
+    if (!previewAudioRef.current) return;
+    const clamped = Math.max(0, Math.min(previewAudioRef.current.duration || Infinity, time));
+    previewAudioRef.current.currentTime = clamped;
+    setPreviewCurrentTime(clamped);
   };
 
   // Stop preview audio when leaving preview
@@ -814,6 +828,8 @@ export function MuzmurEditor({
           onFontSizeChange={onFontSizeChange}
           currentPlayingVersionId={previewPlayingVersionId}
           isPlaying={previewIsPlaying}
+          currentTime={previewCurrentTime}
+          onSeekTo={handlePreviewSeek}
           onPlayVersion={handlePreviewPlay}
           isFavorite={previewFavorite}
           onToggleFavorite={() => setPreviewFavorite((f) => !f)}
@@ -857,6 +873,34 @@ export function MuzmurEditor({
         setPreviewMode(true);
       },
     },
+    ...(activeAudioPreviewUrl && stats.lineCount > 0
+      ? [
+          {
+            id: "sync-lyrics",
+            label: t.syncOpenRecorder,
+            detail:
+              activeVersion.syncedLyrics && activeVersion.syncedLyrics.length > 0
+                ? t.syncCuesCount(activeVersion.syncedLyrics.length)
+                : undefined,
+            active: Boolean(
+              activeVersion.syncedLyrics && activeVersion.syncedLyrics.length > 0
+            ),
+            disabled: publishing,
+            icon: (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 12h2" />
+                <path d="M10 8v8" />
+                <path d="M14 5v14" />
+                <path d="M18 9v6" />
+              </svg>
+            ),
+            onClick: () => {
+              setToolsMenuOpen(false);
+              setSyncRecorderOpen(true);
+            },
+          } as ActionSheetItem,
+        ]
+      : []),
     {
       id: "scan",
       label: t.scanPhoto,
@@ -1770,16 +1814,54 @@ export function MuzmurEditor({
                 src={activeAudioPreviewUrl}
               />
             )}
-            <button
-              type="button"
-              class="danger-link-btn"
-              onClick={() => void handleRemoveRecording()}
-            >
-              {t.removeRecording}
-            </button>
+            <div class="attached-audio-actions">
+              {activeAudioPreviewUrl && stats.lineCount > 0 && (
+                <button
+                  type="button"
+                  class="secondary-btn compact sync-launch-btn"
+                  onClick={() => setSyncRecorderOpen(true)}
+                  disabled={publishing}
+                >
+                  <span>{t.syncOpenRecorder}</span>
+                  {activeVersion.syncedLyrics && activeVersion.syncedLyrics.length > 0 && (
+                    <span class="sync-launch-count">
+                      {t.syncCuesCount(activeVersion.syncedLyrics.length)}
+                    </span>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                class="danger-link-btn"
+                onClick={() => void handleRemoveRecording()}
+              >
+                {t.removeRecording}
+              </button>
+            </div>
           </div>
         )}
       </section>
+
+      {syncRecorderOpen && activeAudioPreviewUrl && (() => {
+        const previewVer =
+          previewMuzmur.versions?.find((v) => v.id === activeVersion.id) ??
+          previewMuzmur;
+        return (
+          <SyncLyricsRecorder
+            t={t}
+            title={activeVersion.title.trim() || draft.title.trim() || t.untitledDraft}
+            audioUrl={activeAudioPreviewUrl}
+            refrain={previewVer.refrain}
+            verses={previewVer.verses}
+            initialCues={activeVersion.syncedLyrics}
+            onSave={(nextCues) => {
+              updateActiveVersion((v) => ({ ...v, syncedLyrics: nextCues }));
+              setSyncRecorderOpen(false);
+            }}
+            onClose={() => setSyncRecorderOpen(false)}
+          />
+        );
+      })()}
 
       {/* Move shortcuts moved into ⋯ menu */}
       <ActionSheet

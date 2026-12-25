@@ -351,6 +351,22 @@ export interface Strings {
   settingsDownloadsSub: string;
   settingsHelpSub: string;
   settingsAdminSub: string;
+  // Synced lyrics & Admin Tap-to-Sync
+  syncedLyricsBadge: string;
+  syncFollowLyrics: string;
+  syncTapLineHint: string;
+  syncOpenRecorder: string;
+  syncCuesCount: (count: number) => string;
+  syncRecorderTitle: string;
+  syncRecorderSubtitle: string;
+  syncTapNext: string;
+  syncTapRefrain: string;
+  syncInterlude: string;
+  syncClearAll: string;
+  confirmClearSync: string;
+  syncAllDone: string;
+  syncNeedAudioAndLyrics: string;
+  syncSpacebarHint: string;
 }
 
 const en: Strings = {
@@ -703,6 +719,21 @@ const en: Strings = {
   settingsDownloadsSub: "Offline audio & storage",
   settingsHelpSub: "Guides, tour & about",
   settingsAdminSub: "Publishing & admin key",
+  syncedLyricsBadge: "Synced",
+  syncFollowLyrics: "Follow lyrics",
+  syncTapLineHint: "Tap any line to jump",
+  syncOpenRecorder: "Tap-to-Sync lyrics",
+  syncCuesCount: (count) => `${count} cues`,
+  syncRecorderTitle: "Tap-to-Sync Lyrics",
+  syncRecorderSubtitle: "Play the audio and tap when each line begins.",
+  syncTapNext: "Tap next line",
+  syncTapRefrain: "Refrain",
+  syncInterlude: "Pause",
+  syncClearAll: "Clear all",
+  confirmClearSync: "Remove all synced timestamps for this version?",
+  syncAllDone: "End of lyrics — tap Refrain or any line to stamp again",
+  syncNeedAudioAndLyrics: "Add audio and lyrics first to sync timestamps.",
+  syncSpacebarHint: "Tip: Press Space to stamp while playing",
 };
 
 const am: Strings = {
@@ -1055,6 +1086,21 @@ const am: Strings = {
   settingsDownloadsSub: "ከመስመር ውጭ ድምፅ እና ማከማቻ",
   settingsHelpSub: "መመሪያ፣ ጉብኝት እና ስለ መተግበሪያው",
   settingsAdminSub: "ማተም እና የአስተዳዳሪ ቁልፍ",
+  syncedLyricsBadge: "የተመሳሰለ",
+  syncFollowLyrics: "ወደ አሁኑ መስመር",
+  syncTapLineHint: "ለመዝለል መስመሩን ይንኩ",
+  syncOpenRecorder: "ግጥም ከድምፅ ጋር አመሳስል",
+  syncCuesCount: (count) => `${count} ምልክቶች`,
+  syncRecorderTitle: "ግጥም ከድምፅ ጋር ማመሳሰል",
+  syncRecorderSubtitle: "ድምፁን ያጫውቱና እያንዳንዱ መስመር ሲጀምር ይንኩ።",
+  syncTapNext: "ቀጣዩን መስመር ምልክት አድርግ",
+  syncTapRefrain: "አዝማች",
+  syncInterlude: "ዕረፍት",
+  syncClearAll: "ሁሉንም አጽዳ",
+  confirmClearSync: "ለዚህ ቅጂ የተቀመጡትን የሰዓት ምልክቶች በሙሉ ይሰረዙ?",
+  syncAllDone: "የግጥሙ መጨረሻ — አዝማች ወይም ሌላ መስመር ይምረጡ",
+  syncNeedAudioAndLyrics: "ለማመሳሰል መጀመሪያ ድምፅ እና ግጥም ያስገቡ።",
+  syncSpacebarHint: "ምክር፦ ሲጫወት Space በመጫን ምልክት ማድረግ ይችላሉ",
 };
 
 export const translations: Record<Language, Strings> = { en, am };

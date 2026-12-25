@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion } from "../types";
 import type { Strings } from "../i18n";
 import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
+import { findActiveCueIndex } from "../utils/syncedLyrics";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
@@ -16,6 +17,8 @@ interface LyricsViewProps {
   onFontSizeChange: (size: number) => void;
   currentPlayingVersionId: string | null;
   isPlaying: boolean;
+  currentTime?: number;
+  onSeekTo?: (time: number) => void;
   onPlayVersion: (muzmur: Muzmur, version: MuzmurVersion) => void;
   isFavorite: boolean;
   onToggleFavorite: () => void;
@@ -59,6 +62,8 @@ export function LyricsView({
   onFontSizeChange,
   currentPlayingVersionId,
   isPlaying,
+  currentTime = 0,
+  onSeekTo,
   onPlayVersion,
   isFavorite,
   onToggleFavorite,
@@ -73,7 +78,84 @@ export function LyricsView({
 }: LyricsViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [autoScrollPaused, setAutoScrollPaused] = useState(false);
+  const [pinchFontBadge, setPinchFontBadge] = useState<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lineRefs = useRef<Map<number, HTMLParagraphElement>>(new Map());
+  const programmaticScrollUntilRef = useRef<number>(0);
+  const pinchActiveRef = useRef(false);
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
+  const onFontSizeChangeRef = useRef(onFontSizeChange);
+  onFontSizeChangeRef.current = onFontSizeChange;
+  const badgeTimerRef = useRef<number | null>(null);
+
+  // Pinch-to-zoom font size on lyrics page
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+
+    let startDist = 0;
+    let startSize = fontSizeRef.current;
+    let lastAppliedSize = fontSizeRef.current;
+
+    const getTouchDist = (t1: Touch, t2: Touch) =>
+      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        touchStartRef.current = null;
+        pinchActiveRef.current = true;
+        startDist = Math.max(10, getTouchDist(e.touches[0], e.touches[1]));
+        startSize = fontSizeRef.current;
+        lastAppliedSize = startSize;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinchActiveRef.current || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      const scale = dist / startDist;
+      const nextSize = Math.round(
+        Math.min(MAX_FONT, Math.max(MIN_FONT, startSize * scale))
+      );
+      if (nextSize !== lastAppliedSize) {
+        lastAppliedSize = nextSize;
+        onFontSizeChangeRef.current(nextSize);
+        setPinchFontBadge(nextSize);
+        if (badgeTimerRef.current !== null) {
+          window.clearTimeout(badgeTimerRef.current);
+        }
+        badgeTimerRef.current = window.setTimeout(() => {
+          badgeTimerRef.current = null;
+          setPinchFontBadge(null);
+        }, 900);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        pinchActiveRef.current = false;
+      }
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      if (badgeTimerRef.current !== null) {
+        window.clearTimeout(badgeTimerRef.current);
+      }
+    };
+  }, []);
 
   // Keep screen awake while viewing lyrics (Wake Lock API)
   useEffect(() => {
@@ -115,8 +197,103 @@ export function LyricsView({
     (activeVersionId ? versions.find((v) => v.id === activeVersionId) : null) ??
     versions[0];
   const hasMultipleVersions = versions.length > 1;
-  const thisTrackPlaying =
-    currentPlayingVersionId === activeVersion.id && isPlaying;
+  const isThisTrackCurrent = currentPlayingVersionId === activeVersion.id;
+  const thisTrackPlaying = isThisTrackCurrent && isPlaying;
+
+  const syncedCues = useMemo(() => {
+    const raw = activeVersion.syncedLyrics;
+    return raw && raw.length > 0 ? raw : null;
+  }, [activeVersion.syncedLyrics]);
+
+  const lineFirstCueTime = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!syncedCues) return map;
+    for (const cue of syncedCues) {
+      if (cue.lineIndex >= 0 && !map.has(cue.lineIndex)) {
+        map.set(cue.lineIndex, cue.time);
+      }
+    }
+    return map;
+  }, [syncedCues]);
+
+  const isSyncHighlightActive = Boolean(syncedCues && isThisTrackCurrent);
+  const activeCueIndex = useMemo(() => {
+    if (!isSyncHighlightActive || !syncedCues) return -1;
+    return findActiveCueIndex(syncedCues, currentTime);
+  }, [isSyncHighlightActive, syncedCues, currentTime]);
+
+  const activeLineIndex =
+    activeCueIndex >= 0 && syncedCues ? syncedCues[activeCueIndex].lineIndex : -1;
+
+  // Reset auto-scroll pause when switching version or song
+  useEffect(() => {
+    setAutoScrollPaused(false);
+  }, [muzmur.id, activeVersion.id]);
+
+  // Detect manual user scroll to temporarily pause auto-scroll
+  useEffect(() => {
+    if (!isSyncHighlightActive || !isPlaying) return;
+    const markManualScroll = () => {
+      if (performance.now() < programmaticScrollUntilRef.current) return;
+      setAutoScrollPaused(true);
+    };
+    window.addEventListener("wheel", markManualScroll, { passive: true });
+    window.addEventListener("touchmove", markManualScroll, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", markManualScroll);
+      window.removeEventListener("touchmove", markManualScroll);
+    };
+  }, [isSyncHighlightActive, isPlaying]);
+
+  // Smoothly auto-scroll active lyric line into center of viewport
+  useEffect(() => {
+    if (!isSyncHighlightActive || !isPlaying || autoScrollPaused) return;
+    if (activeLineIndex < 0) return;
+    const el = lineRefs.current.get(activeLineIndex);
+    if (!el) return;
+    programmaticScrollUntilRef.current = performance.now() + 700;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeLineIndex, isSyncHighlightActive, isPlaying, autoScrollPaused]);
+
+  const handleFollowLyrics = () => {
+    setAutoScrollPaused(false);
+    if (activeLineIndex >= 0) {
+      const el = lineRefs.current.get(activeLineIndex);
+      if (el) {
+        programmaticScrollUntilRef.current = performance.now() + 700;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  };
+
+  const handleTapSyncedLine = (lineIndex: number) => {
+    if (!syncedCues || !activeVersion.audio) return;
+    const targetTime = lineFirstCueTime.get(lineIndex);
+    if (targetTime === undefined) return;
+    setAutoScrollPaused(false);
+    if (isThisTrackCurrent && onSeekTo) {
+      onSeekTo(targetTime);
+      if (!isPlaying) {
+        onPlayVersion(muzmur, activeVersion);
+      }
+    } else {
+      onPlayVersion(muzmur, activeVersion);
+      if (onSeekTo) {
+        window.setTimeout(() => onSeekTo(targetTime), 180);
+      }
+    }
+  };
+
+  const getLineSyncClass = (lineIndex: number): string => {
+    if (!isSyncHighlightActive) {
+      return syncedCues && lineFirstCueTime.has(lineIndex) ? "sync-tappable" : "";
+    }
+    const base = lineFirstCueTime.has(lineIndex) ? "sync-tappable " : "";
+    if (activeLineIndex < 0) return `${base}sync-upcoming`;
+    if (lineIndex === activeLineIndex) return `${base}sync-active`;
+    if (lineIndex < activeLineIndex) return `${base}sync-past`;
+    return `${base}sync-upcoming`;
+  };
 
   const dlItem = { id: activeVersion.id, audio: activeVersion.audio };
   const isDl = downloads ? downloads.isDownloaded(dlItem) : false;
@@ -306,19 +483,24 @@ export function LyricsView({
       )}
 
       <main
+        ref={mainRef}
         class="page-container lyrics-page"
         onTouchStart={(e) => {
-          if (e.touches.length === 1) {
+          if (e.touches.length === 1 && !pinchActiveRef.current) {
             touchStartRef.current = {
               x: e.touches[0].clientX,
               y: e.touches[0].clientY,
             };
+          } else {
+            touchStartRef.current = null;
           }
         }}
         onTouchEnd={(e) => {
           const start = touchStartRef.current;
           touchStartRef.current = null;
-          if (!start || e.changedTouches.length !== 1) return;
+          if (pinchActiveRef.current || !start || e.changedTouches.length !== 1) {
+            return;
+          }
           const dx = e.changedTouches[0].clientX - start.x;
           const dy = e.changedTouches[0].clientY - start.y;
           if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
@@ -330,6 +512,11 @@ export function LyricsView({
           }
         }}
       >
+        {pinchFontBadge !== null && (
+          <div class="pinch-font-badge" role="status" aria-live="polite">
+            {pinchFontBadge}px
+          </div>
+        )}
         <div class="lyrics-header compact">
           <div class="lyrics-header-main">
             <h2 class="lyrics-title">{muzmur.title}</h2>
@@ -384,6 +571,17 @@ export function LyricsView({
                   <span>{thisTrackPlaying ? t.pause : t.play}</span>
                 </button>
               )}
+              {syncedCues && activeVersion.audio && (
+                <span class={`synced-badge ${isSyncHighlightActive ? "active" : ""}`}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 12h2" />
+                    <path d="M10 8v8" />
+                    <path d="M14 5v14" />
+                    <path d="M18 9v6" />
+                  </svg>
+                  <span>{t.syncedLyricsBadge}</span>
+                </span>
+              )}
             </div>
 
             {deleteError && (
@@ -396,7 +594,7 @@ export function LyricsView({
 
         <div role={hasMultipleVersions ? "tabpanel" : undefined}>
           <article
-            class="lyrics-body"
+            class={`lyrics-body ${isSyncHighlightActive ? "lyrics-synced-active" : ""}`}
             style={{ fontSize: `${fontSize}px` }}
           >
             {hasMultipleVersions &&
@@ -407,24 +605,55 @@ export function LyricsView({
 
             {activeVersion.refrain.length > 0 && (
               <section class="stanza refrain">
-                {activeVersion.refrain.map((line, i) => (
-                  <p key={i} class="lyric-line">
-                    {renderLineWithRepeats(line)}
-                  </p>
-                ))}
+                {activeVersion.refrain.map((line, i) => {
+                  const flatIndex = i;
+                  const canSeek = Boolean(syncedCues && activeVersion.audio && lineFirstCueTime.has(flatIndex));
+                  return (
+                    <p
+                      key={i}
+                      ref={(el) => {
+                        if (el) lineRefs.current.set(flatIndex, el);
+                        else lineRefs.current.delete(flatIndex);
+                      }}
+                      class={`lyric-line ${getLineSyncClass(flatIndex)}`}
+                      onClick={canSeek ? () => handleTapSyncedLine(flatIndex) : undefined}
+                    >
+                      {renderLineWithRepeats(line)}
+                    </p>
+                  );
+                })}
               </section>
             )}
 
-            {activeVersion.verses.map((verse, vIdx) => (
-              <section key={vIdx} class="stanza verse">
-                <p class="verse-marker">አዝ፡-</p>
-                {verse.map((line, lIdx) => (
-                  <p key={lIdx} class="lyric-line">
-                    {renderLineWithRepeats(line)}
-                  </p>
-                ))}
-              </section>
-            ))}
+            {(() => {
+              let runningIndex = activeVersion.refrain.length;
+              return activeVersion.verses.map((verse, vIdx) => {
+                const startIdx = runningIndex;
+                runningIndex += verse.length;
+                return (
+                  <section key={vIdx} class="stanza verse">
+                    <p class="verse-marker">አዝ፡-</p>
+                    {verse.map((line, lIdx) => {
+                      const flatIndex = startIdx + lIdx;
+                      const canSeek = Boolean(syncedCues && activeVersion.audio && lineFirstCueTime.has(flatIndex));
+                      return (
+                        <p
+                          key={lIdx}
+                          ref={(el) => {
+                            if (el) lineRefs.current.set(flatIndex, el);
+                            else lineRefs.current.delete(flatIndex);
+                          }}
+                          class={`lyric-line ${getLineSyncClass(flatIndex)}`}
+                          onClick={canSeek ? () => handleTapSyncedLine(flatIndex) : undefined}
+                        >
+                          {renderLineWithRepeats(line)}
+                        </p>
+                      );
+                    })}
+                  </section>
+                );
+              });
+            })()}
 
             {activeVersion.translation && activeVersion.translation.length > 0 && (
               <section class="translation-box">
@@ -438,6 +667,19 @@ export function LyricsView({
             )}
           </article>
         </div>
+
+        {isSyncHighlightActive && isPlaying && autoScrollPaused && activeLineIndex >= 0 && (
+          <button
+            type="button"
+            class="sync-follow-pill"
+            onClick={handleFollowLyrics}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+            <span>{t.syncFollowLyrics}</span>
+          </button>
+        )}
 
         <ActionSheet
           isOpen={menuOpen}

@@ -1,0 +1,492 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { SyncedLyricCue } from "../types";
+import type { Strings } from "../i18n";
+import {
+  findActiveCueIndex,
+  flattenLyricLines,
+  formatShortCueTime,
+  normalizeSyncedLyrics,
+} from "../utils/syncedLyrics";
+import { formatTime } from "./MiniPlayer";
+
+interface SyncLyricsRecorderProps {
+  t: Strings;
+  title: string;
+  audioUrl: string;
+  refrain: string[];
+  verses: string[][];
+  initialCues?: SyncedLyricCue[] | null;
+  onSave: (cues: SyncedLyricCue[] | null) => void;
+  onClose: () => void;
+}
+
+const SPEEDS = [0.75, 1, 1.25] as const;
+
+export function SyncLyricsRecorder({
+  t,
+  title,
+  audioUrl,
+  refrain,
+  verses,
+  initialCues,
+  onSave,
+  onClose,
+}: SyncLyricsRecorderProps) {
+  const lines = useMemo(() => flattenLyricLines(refrain, verses), [refrain, verses]);
+
+  const [cues, setCues] = useState<SyncedLyricCue[]>(
+    () => normalizeSyncedLyrics(initialCues) ?? []
+  );
+  // Stack of recently stamped cues for Undo
+  const [history, setHistory] = useState<{ cue: SyncedLyricCue; prevPointer: number }[]>([]);
+  const [pointer, setPointer] = useState<number>(0);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [speedIdx, setSpeedIdx] = useState(1); // 1x default
+
+  const lineRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  // Lock body scroll while recorder overlay is open
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  // Initialize audio element
+  useEffect(() => {
+    const audio = new Audio(audioUrl);
+    audio.preload = "auto";
+    audioRef.current = audio;
+
+    const onLoaded = () => setDuration(audio.duration || 0);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    const onEnded = () => {
+      setIsPlaying(false);
+      setCurrentTime(audio.duration || 0);
+    };
+    const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
+
+    audio.addEventListener("loadedmetadata", onLoaded);
+    audio.addEventListener("durationchange", onLoaded);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("timeupdate", onTimeUpdate);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener("loadedmetadata", onLoaded);
+      audio.removeEventListener("durationchange", onLoaded);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.src = "";
+      audioRef.current = null;
+    };
+  }, [audioUrl]);
+
+  // Smooth RAF clock while playing so stamped timestamps are accurate
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+    const tick = () => {
+      if (audioRef.current) {
+        setCurrentTime(audioRef.current.currentTime);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying]);
+
+  // Sync playback speed
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = SPEEDS[speedIdx];
+    }
+  }, [speedIdx]);
+
+  // Auto-scroll pointer line into view
+  useEffect(() => {
+    const row = lineRowRefs.current.get(pointer);
+    if (row) {
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [pointer]);
+
+  const togglePlay = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      void audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  }, []);
+
+  const seekBy = useCallback((delta: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = Math.max(0, Math.min(audio.duration || Infinity, audio.currentTime + delta));
+    audio.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  const seekTo = useCallback((time: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = Math.max(0, Math.min(audio.duration || Infinity, time));
+    audio.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  const stampCue = useCallback(
+    (lineIndex: number, advancePointer: boolean) => {
+      const rawTime = audioRef.current ? audioRef.current.currentTime : currentTime;
+      const time = Math.round(Math.max(0, rawTime) * 100) / 100;
+      const newCue: SyncedLyricCue = { time, lineIndex };
+
+      setCues((prev) => {
+        // Avoid duplicate cue at virtually the same time for the same line
+        const filtered = prev.filter(
+          (c) => !(Math.abs(c.time - time) < 0.15 && c.lineIndex === lineIndex)
+        );
+        return [...filtered, newCue].sort((a, b) => a.time - b.time);
+      });
+
+      setHistory((prev) => [...prev, { cue: newCue, prevPointer: pointer }]);
+
+      if (advancePointer) {
+        setPointer((p) => Math.min(lines.length, p + 1));
+      }
+    },
+    [currentTime, lines.length, pointer]
+  );
+
+  const handleTapNext = useCallback(() => {
+    if (pointer >= lines.length) return;
+    // Auto-start playback if paused and at 0
+    const audio = audioRef.current;
+    if (audio && audio.paused) {
+      void audio.play().catch(() => {});
+    }
+    stampCue(pointer, true);
+  }, [pointer, lines.length, stampCue]);
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setCues((curr) =>
+        curr.filter(
+          (c) => !(c.time === last.cue.time && c.lineIndex === last.cue.lineIndex)
+        )
+      );
+      setPointer(last.prevPointer);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleRemoveCue = useCallback((target: SyncedLyricCue) => {
+    setCues((prev) =>
+      prev.filter((c) => !(c.time === target.time && c.lineIndex === target.lineIndex))
+    );
+  }, []);
+
+  const handleClearAll = () => {
+    if (cues.length === 0) return;
+    if (!window.confirm(t.confirmClearSync)) return;
+    setCues([]);
+    setHistory([]);
+    setPointer(0);
+  };
+
+  // Spacebar stamps next line on desktop while playing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.code === "Space" && isPlaying) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        e.preventDefault();
+        handleTapNext();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPlaying, handleTapNext, onClose]);
+
+  const cuesByLine = useMemo(() => {
+    const map = new Map<number, SyncedLyricCue[]>();
+    for (const c of cues) {
+      const arr = map.get(c.lineIndex) ?? [];
+      arr.push(c);
+      map.set(c.lineIndex, arr);
+    }
+    return map;
+  }, [cues]);
+
+  const activeCueIdx = useMemo(
+    () => findActiveCueIndex(cues, currentTime),
+    [cues, currentTime]
+  );
+  const playingLineIndex = activeCueIdx >= 0 ? cues[activeCueIdx].lineIndex : -1;
+
+  const nextLineObj = pointer < lines.length ? lines[pointer] : null;
+  const pauseCues = cuesByLine.get(-1) ?? [];
+
+  const handleSave = () => {
+    audioRef.current?.pause();
+    onSave(normalizeSyncedLyrics(cues));
+  };
+
+  return (
+    <div class="sync-recorder-overlay" role="dialog" aria-modal="true" aria-label={t.syncRecorderTitle}>
+      {/* Top header */}
+      <div class="sync-recorder-header">
+        <button type="button" class="sync-header-btn" onClick={onClose}>
+          {t.cancel}
+        </button>
+        <div class="sync-header-title-wrap">
+          <h2 class="sync-header-title">{t.syncRecorderTitle}</h2>
+          <span class="sync-header-sub">
+            {title} · {t.syncCuesCount(cues.length)}
+          </span>
+        </div>
+        <button type="button" class="primary-btn compact" onClick={handleSave}>
+          {t.save}
+        </button>
+      </div>
+
+      {/* Audio transport bar */}
+      <div class="sync-transport-bar">
+        <div class="sync-transport-controls">
+          <button
+            type="button"
+            class="sync-ctrl-btn"
+            onClick={() => seekBy(-3)}
+            aria-label="-3s"
+          >
+            -3s
+          </button>
+          <button
+            type="button"
+            class={`sync-play-btn ${isPlaying ? "playing" : ""}`}
+            onClick={togglePlay}
+            aria-label={isPlaying ? t.pause : t.play}
+          >
+            {isPlaying ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.14v14l11-7-11-7z" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            class="sync-ctrl-btn"
+            onClick={() => seekBy(3)}
+            aria-label="+3s"
+          >
+            +3s
+          </button>
+          <button
+            type="button"
+            class="sync-ctrl-btn"
+            onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+          >
+            {SPEEDS[speedIdx]}×
+          </button>
+          <span class="sync-time-readout">
+            {formatTime(currentTime)} / {formatTime(duration)}
+          </span>
+        </div>
+
+        <input
+          type="range"
+          class="sync-seek-slider"
+          min={0}
+          max={duration > 0 ? duration : 1}
+          step={0.05}
+          value={Math.min(currentTime, duration || 1)}
+          onInput={(e) => seekTo(Number((e.target as HTMLInputElement).value))}
+          aria-label={t.seekBar}
+        />
+      </div>
+
+      {/* Scrollable lyrics list */}
+      <div class="sync-lines-list">
+        <p class="sync-recorder-hint">
+          {t.syncRecorderSubtitle} <span class="sync-desktop-hint">({t.syncSpacebarHint})</span>
+        </p>
+
+        {lines.map((item, idx) => {
+          const prevItem = idx > 0 ? lines[idx - 1] : null;
+          const showRefrainHeading = idx === 0 && item.section === "refrain";
+          const showVerseHeading =
+            item.section === "verse" &&
+            (!prevItem ||
+              prevItem.section !== "verse" ||
+              prevItem.verseIndex !== item.verseIndex);
+
+          const isPointer = pointer === item.lineIndex;
+          const isCurrentlyPlaying = playingLineIndex === item.lineIndex;
+          const lineCues = cuesByLine.get(item.lineIndex) ?? [];
+
+          return (
+            <div key={item.lineIndex}>
+              {showRefrainHeading && (
+                <div class="sync-section-label">{t.fieldRefrainLabel}</div>
+              )}
+              {showVerseHeading && (
+                <div class="sync-section-label verse">
+                  አዝ፡- ({item.verseIndex + 1})
+                </div>
+              )}
+
+              <div
+                ref={(el) => {
+                  if (el) lineRowRefs.current.set(item.lineIndex, el);
+                  else lineRowRefs.current.delete(item.lineIndex);
+                }}
+                class={`sync-line-row ${isPointer ? "is-pointer" : ""} ${
+                  isCurrentlyPlaying ? "is-playing" : ""
+                } ${lineCues.length > 0 ? "has-cues" : ""}`}
+                onClick={() => setPointer(item.lineIndex)}
+              >
+                <span class="sync-line-num">{item.lineIndex + 1}</span>
+                <div class="sync-line-content">
+                  <div class="sync-line-text">{item.text}</div>
+                  {lineCues.length > 0 && (
+                    <div class="sync-cue-chips">
+                      {lineCues.map((c, ci) => (
+                        <span key={`${c.time}-${ci}`} class="sync-cue-chip">
+                          <button
+                            type="button"
+                            class="sync-cue-jump"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              seekTo(Math.max(0, c.time - 0.5));
+                            }}
+                          >
+                            {formatShortCueTime(c.time)}
+                          </button>
+                          <button
+                            type="button"
+                            class="sync-cue-del"
+                            aria-label="Remove timestamp"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveCue(c);
+                            }}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        {pauseCues.length > 0 && (
+          <div class="sync-pauses-box">
+            <span class="sync-section-label">{t.syncInterlude}</span>
+            <div class="sync-cue-chips">
+              {pauseCues.map((c, ci) => (
+                <span key={`${c.time}-${ci}`} class="sync-cue-chip">
+                  <button
+                    type="button"
+                    class="sync-cue-jump"
+                    onClick={() => seekTo(Math.max(0, c.time - 0.5))}
+                  >
+                    {formatShortCueTime(c.time)}
+                  </button>
+                  <button
+                    type="button"
+                    class="sync-cue-del"
+                    aria-label="Remove pause"
+                    onClick={() => handleRemoveCue(c)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Tap-to-Sync Dock */}
+      <div class="sync-bottom-dock">
+        <div class="sync-dock-secondary">
+          <button
+            type="button"
+            class="sync-aux-btn"
+            onClick={() => setPointer(0)}
+            disabled={refrain.length === 0}
+          >
+            ↺ {t.syncTapRefrain}
+          </button>
+          <button
+            type="button"
+            class="sync-aux-btn"
+            onClick={() => stampCue(-1, false)}
+          >
+            ⏸ {t.syncInterlude}
+          </button>
+          <button
+            type="button"
+            class="sync-aux-btn"
+            onClick={handleUndo}
+            disabled={history.length === 0}
+          >
+            ↶ {t.undo}
+          </button>
+          <button
+            type="button"
+            class="sync-aux-btn danger"
+            onClick={handleClearAll}
+            disabled={cues.length === 0}
+          >
+            {t.syncClearAll}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="sync-tap-main-btn"
+          onClick={handleTapNext}
+          disabled={!nextLineObj}
+        >
+          <span class="sync-tap-main-label">
+            {nextLineObj
+              ? `${t.syncTapNext} (#${nextLineObj.lineIndex + 1})`
+              : t.syncAllDone}
+          </span>
+          {nextLineObj && (
+            <span class="sync-tap-main-preview">{nextLineObj.text}</span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
