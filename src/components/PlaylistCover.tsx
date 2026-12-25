@@ -1,5 +1,45 @@
 import type { JSX } from "preact";
 
+const BASE_URL = import.meta.env.BASE_URL || "/";
+
+const COVER_PHOTOS: Record<string, string> = {
+  new_year: "covers/new_year.jpg",
+  meskel: "covers/meskel.jpg",
+  meskel_oromo: "covers/meskel_oromo.jpg",
+  lidet_timket: "covers/lidet_timket.jpg",
+  timket: "covers/timket.jpg",
+  kana: "covers/kana.jpg",
+  hosanna: "covers/hosanna.jpg",
+  tinsae: "covers/tinsae.jpg",
+  erget: "covers/erget.jpg",
+  debre_tabor: "covers/debre_tabor.jpg",
+  medhanealem: "covers/medhanealem.jpg",
+  misgana: "covers/misgana.jpg",
+  mariam: "covers/mariam.jpg",
+  tsige: "covers/tsige.jpg",
+  hidar_tsion: "covers/hidar_tsion.jpg",
+  asteryo: "covers/asteryo.jpg",
+  kidane_mihret: "covers/kidane_mihret.jpg",
+  ginbot_lideta: "covers/ginbot_lideta.jpg",
+  angels: "covers/angels.jpg",
+  michael: "covers/michael.jpg",
+  gabriel: "covers/gabriel.jpg",
+  saints: "covers/saints.jpg",
+  teklehaymanot: "covers/teklehaymanot.jpg",
+  gebre_menfes_kidus: "covers/gebre_menfes_kidus.jpg",
+  john_chrysostom: "covers/john_chrysostom.jpg",
+  philip: "covers/philip.jpg",
+  martyrs: "covers/martyrs.jpg",
+  giorgis: "covers/giorgis.jpg",
+  stephen: "covers/stephen.jpg",
+  arsema: "covers/arsema.jpg",
+  nisiha: "covers/nisiha.jpg",
+  wedding: "covers/wedding.jpg",
+  church: "covers/church.jpg",
+  ethiopia: "covers/ethiopia.jpg",
+  children: "covers/children.jpg",
+};
+
 interface CoverTheme {
   bg: [string, string];
   accent: string;
@@ -243,6 +283,34 @@ export function PlaylistCover({
   size = "md",
   isFolder = false,
 }: PlaylistCoverProps) {
+  const photoRel = cover ? COVER_PHOTOS[cover] : undefined;
+  if (photoRel) {
+    const src = `${BASE_URL}${photoRel}`;
+    return (
+      <span class={`playlist-cover playlist-cover-${size}`} aria-hidden="true">
+        <img
+          src={src}
+          alt=""
+          class="playlist-cover-img"
+          loading="lazy"
+          decoding="async"
+        />
+        {isFolder && (
+          <span class="playlist-cover-folder-badge">
+            <svg viewBox="0 0 13 13" width="13" height="13" focusable="false">
+              <rect width="13" height="13" rx="4" fill="#000000" fill-opacity="0.58" />
+              <path
+                d="M3.2 4.5h2.2l.8 1h3.6v4H3.2v-5z"
+                fill="#ffffff"
+                fill-opacity="0.95"
+              />
+            </svg>
+          </span>
+        )}
+      </span>
+    );
+  }
+
   const theme =
     (cover && COVER_THEMES[cover]) ||
     FALLBACK_THEMES[hashString(id) % FALLBACK_THEMES.length];
