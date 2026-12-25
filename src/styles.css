@@ -510,11 +510,11 @@ textarea {
   list-style: none;
   margin: 0;
   padding: 0;
-  background: var(--surface);
+  background: transparent;
   border: none;
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  overflow: hidden;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .muzmur-group-item {
@@ -530,13 +530,14 @@ textarea {
 
 .muzmur-group-item:hover {
   background: var(--surface-subtle);
+  border-radius: 12px;
 }
 
 .muzmur-group-item .muzmur-row {
   flex: 1;
   min-width: 0;
   min-height: 56px;
-  padding: 13px 16px;
+  padding: 13px 10px;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -1765,6 +1766,45 @@ textarea {
   cursor: pointer;
 }
 
+.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sky-text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+}
+
+.ghost-btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.ghost-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ghost-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ghost-btn.compact {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
 .dl-action-btn.danger,
 .mini-icon-btn.danger {
   color: var(--red-accent);
@@ -2636,25 +2676,56 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   margin-bottom: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
 }
 
+.draft-batch-bar .primary-btn.compact {
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  border-radius: 10px;
+}
+
 .draft-select-checkbox {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--sky);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: transparent;
   cursor: pointer;
   flex-shrink: 0;
+  position: relative;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.draft-select-checkbox:checked {
+  background: var(--sky-fill);
+  border-color: var(--sky-fill);
+}
+
+.draft-select-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 3px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--on-sky);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 .draft-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -2665,7 +2736,7 @@ textarea:focus-visible {
 }
 
 .draft-row.is-selected {
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--sky-fill) 10%, transparent);
 }
 
 .draft-row:last-child {
