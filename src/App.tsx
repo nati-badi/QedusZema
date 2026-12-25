@@ -143,6 +143,7 @@ export function App() {
   const [playlistSheetTarget, setPlaylistSheetTarget] =
     useState<PlaylistSheetTarget | null>(null);
   const [editingDraft, setEditingDraft] = useState<MuzmurDraft | null>(null);
+  const [editingInitialVersionId, setEditingInitialVersionId] = useState<string | null>(null);
   const [moveSheetState, setMoveSheetState] = useState<{
     open: boolean;
     sourceId?: string | null;
@@ -648,17 +649,19 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const openEditorForMuzmur = (m: Muzmur) => {
+  const openEditorForMuzmur = (m: Muzmur, versionId?: string | null) => {
     const existing = draftsState.drafts.find(
       (d) =>
         (d.kind === "edit" && d.sourceMuzmurId === m.id) ||
         (d.kind === "new" && d.id === m.id)
     );
+    setEditingInitialVersionId(versionId ?? null);
     setEditingDraft(existing ?? muzmurToDraft(m));
     window.scrollTo({ top: 0 });
   };
 
   const openNewDraftEditor = () => {
+    setEditingInitialVersionId(null);
     setEditingDraft(createBlankDraft());
     window.scrollTo({ top: 0 });
   };
@@ -755,6 +758,7 @@ export function App() {
         <MuzmurEditor
           t={t}
           initialDraft={editingDraft}
+          initialVersionId={editingInitialVersionId}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
           onSaveDraft={draftsState.saveDraft}
@@ -797,7 +801,11 @@ export function App() {
           downloads={downloads}
           onEdit={
             admin.isAdmin
-              ? () => openEditorForMuzmur(resolvedSelection.muzmur)
+              ? () =>
+                  openEditorForMuzmur(
+                    resolvedSelection.muzmur,
+                    resolvedSelection.versionId
+                  )
               : undefined
           }
           onDelete={

@@ -92,6 +92,8 @@ export interface Strings {
   save: string;
   rename: string;
   delete: string;
+  discardDraftChanges: string;
+  deleteDraft: string;
   confirmDeletePlaylist: (name: string) => string;
   addToPlaylist: string;
   playlistCount: (count: number) => string;
@@ -195,6 +197,8 @@ export interface Strings {
   removeSection: string;
   removeVersion: string;
   confirmRemoveVersion: (label: string) => string;
+  splitVersion: string;
+  confirmSplitVersion: (label: string) => string;
   manualRefrain: string;
   manualVerse: string;
   manualTranslation: string;
@@ -440,6 +444,8 @@ const en: Strings = {
   save: "Save",
   rename: "Rename",
   delete: "Delete",
+  discardDraftChanges: "Discard changes",
+  deleteDraft: "Delete draft",
   confirmDeletePlaylist: (name) => `Delete "${name}"?`,
   addToPlaylist: "Add to playlist",
   playlistCount: (count) => (count === 1 ? "1 song" : `${count} songs`),
@@ -543,6 +549,8 @@ const en: Strings = {
   removeSection: "Remove",
   removeVersion: "Remove version",
   confirmRemoveVersion: (label) => `Remove version “${label}”?`,
+  splitVersion: "Split to separate song",
+  confirmSplitVersion: (label) => `Split “${label}” into its own separate song draft?`,
   manualRefrain: "Refrain",
   manualVerse: "Verse",
   manualTranslation: "Translation",
@@ -788,6 +796,8 @@ const am: Strings = {
   save: "አስቀምጥ",
   rename: "ስም ቀይር",
   delete: "አጥፋ",
+  discardDraftChanges: "ለውጡን ተው",
+  deleteDraft: "ረቂቁን አጥፋ",
   confirmDeletePlaylist: (name) => `«${name}» ይጥፋ?`,
   addToPlaylist: "ወደ ዝርዝር ጨምር",
   playlistCount: (count) => (count === 1 ? "1 መዝሙር" : `${count} መዝሙሮች`),
@@ -891,6 +901,8 @@ const am: Strings = {
   removeSection: "አውጣ",
   removeVersion: "ዓይነት አውጣ",
   confirmRemoveVersion: (label) => `ዓይነት «${label}» ይውጣ?`,
+  splitVersion: "ወደ ራሱ መዝሙር ለይ",
+  confirmSplitVersion: (label) => `«${label}» ወደ ራሱ መዝሙር ረቂቅ ይለይ?`,
   manualRefrain: "አዝማች",
   manualVerse: "ቁጥር",
   manualTranslation: "ትርጉም",

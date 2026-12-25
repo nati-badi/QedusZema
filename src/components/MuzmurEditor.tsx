@@ -25,6 +25,7 @@ import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 interface MuzmurEditorProps {
   t: Strings;
   initialDraft: MuzmurDraft;
+  initialVersionId?: string | null;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
   onSaveDraft: (draft: MuzmurDraft) => Promise<void>;
@@ -57,6 +58,7 @@ interface FormatFeedback {
 export function MuzmurEditor({
   t,
   initialDraft,
+  initialVersionId,
   fontSize,
   onFontSizeChange,
   onSaveDraft,
@@ -70,9 +72,15 @@ export function MuzmurEditor({
   onOpenMoveSheet,
 }: MuzmurEditorProps) {
   const [draft, setDraft] = useState<MuzmurDraft>(initialDraft);
-  const [activeVersionId, setActiveVersionId] = useState<string>(
-    initialDraft.versions[0]?.id ?? ""
-  );
+  const [activeVersionId, setActiveVersionId] = useState<string>(() => {
+    if (
+      initialVersionId &&
+      initialDraft.versions.some((v) => v.id === initialVersionId)
+    ) {
+      return initialVersionId;
+    }
+    return initialDraft.versions[0]?.id ?? "";
+  });
   const [previewMode, setPreviewMode] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [formatFeedback, setFormatFeedback] = useState<FormatFeedback | null>(null);
@@ -352,6 +360,65 @@ export function MuzmurEditor({
       versions: [...prev.versions, newVer],
     }));
     setActiveVersionId(newVer.id);
+    setFormatFeedback(null);
+  };
+
+  const handleSplitVersion = async (versionId: string) => {
+    if (draft.versions.length <= 1) return;
+    const target = draft.versions.find((v) => v.id === versionId);
+    if (!target) return;
+    if (!window.confirm(t.confirmSplitVersion(target.label || defaultVersionLabel(0)))) {
+      return;
+    }
+    const now = Date.now();
+    const newDraftId = `draft_${now}_${Math.random().toString(36).slice(2, 7)}`;
+    const firstLine = target.refrainText.split("\n").map((s) => s.trim()).find(Boolean) ?? "";
+    const splitTitle =
+      target.title && target.title !== draft.title
+        ? target.title
+        : firstLine || target.title || draft.title;
+    const newVersionId = "v_1";
+    const splitDraft: MuzmurDraft = {
+      id: newDraftId,
+      kind: "new",
+      title: splitTitle,
+      versions: [
+        {
+          ...target,
+          id: newVersionId,
+          label: defaultVersionLabel(0),
+          title: splitTitle,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (target.audio?.source === "local") {
+      const blob = await onLoadAudioBlob(draft.id, versionId);
+      if (blob) {
+        await onSaveAudioBlob(
+          newDraftId,
+          newVersionId,
+          blob,
+          target.audio.name,
+          target.audio.mimeType
+        );
+      }
+    }
+    await onSaveDraft(splitDraft);
+    void onRemoveAudioBlob(draft.id, versionId);
+    if (audioUrlsRef.current[versionId]) {
+      URL.revokeObjectURL(audioUrlsRef.current[versionId]);
+      const copy = { ...audioUrlsRef.current };
+      delete copy[versionId];
+      audioUrlsRef.current = copy;
+      setLocalAudioUrls(copy);
+    }
+    setDraft((prev) => {
+      const remaining = prev.versions.filter((v) => v.id !== versionId);
+      setActiveVersionId(remaining[0]?.id ?? "");
+      return { ...prev, versions: remaining };
+    });
     setFormatFeedback(null);
   };
 
@@ -1318,6 +1385,13 @@ export function MuzmurEditor({
 
         {draft.versions.length > 1 && (
           <div class="editor-version-footer">
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => void handleSplitVersion(activeVersion.id)}
+            >
+              {t.splitVersion}
+            </button>
             <button
               type="button"
               class="danger-link-btn"
