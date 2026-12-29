@@ -237,16 +237,34 @@ export function AddView({
             >
               {allSelected ? t.deselectAll : t.selectAll}
             </button>
-            <button
-              type="button"
-              class="primary-btn compact"
-              disabled={publishing || !isOnline || selectedDrafts.length === 0}
-              onClick={() => void runPublish(selectedDrafts)}
-            >
-              {publishing
-                ? t.publishing
-                : t.publishSelected(selectedDrafts.length)}
-            </button>
+            <div class="draft-batch-actions">
+              <button
+                type="button"
+                class="ghost-btn compact danger"
+                disabled={publishing || selectedDrafts.length === 0}
+                onClick={() => {
+                  if (selectedDrafts.length === 0) return;
+                  if (window.confirm(t.confirmDiscardSelected(selectedDrafts.length))) {
+                    for (const d of selectedDrafts) {
+                      onDeleteDraft(d.id);
+                    }
+                    exitSelectMode();
+                  }
+                }}
+              >
+                {t.discardSelected(selectedDrafts.length)}
+              </button>
+              <button
+                type="button"
+                class="primary-btn compact"
+                disabled={publishing || !isOnline || selectedDrafts.length === 0}
+                onClick={() => void runPublish(selectedDrafts)}
+              >
+                {publishing
+                  ? t.publishing
+                  : t.publishSelected(selectedDrafts.length)}
+              </button>
+            </div>
           </div>
         )}
 
@@ -387,7 +405,6 @@ export function AddView({
       {/* Header ⋯ menu */}
       <ActionSheet
         isOpen={headerMenuOpen}
-        title={t.moreActions}
         closeLabel={t.cancel}
         onClose={() => setHeaderMenuOpen(false)}
         items={[
