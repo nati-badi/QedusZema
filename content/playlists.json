@@ -1477,5 +1477,18 @@
       "g046"
     ],
     "builtIn": true
+  },
+  {
+    "id": "pl_builtin_wereb",
+    "name": "ወረብ",
+    "cover": "wereb",
+    "muzmurIds": [
+      "129",
+      "175",
+      "216",
+      "304",
+      "971"
+    ],
+    "builtIn": true
   }
 ]

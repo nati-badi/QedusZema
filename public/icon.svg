@@ -4,37 +4,14 @@
       <stop offset="0%" stop-color="#1B1917" />
       <stop offset="100%" stop-color="#121110" />
     </linearGradient>
-    <linearGradient id="qz-hero" x1="140" y1="120" x2="310" y2="390" gradientUnits="userSpaceOnUse">
+    <linearGradient id="qz-bar" x1="0" y1="96" x2="0" y2="416" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#E2BA6F" />
       <stop offset="100%" stop-color="#D4A44C" />
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#qz-bg)" />
-  <rect x="66" y="218" width="16" height="76" rx="8" fill="#E2BA6F" opacity="0.72" />
-  <rect x="92" y="176" width="16" height="160" rx="8" fill="#D4A44C" />
-  <rect x="118" y="202" width="16" height="108" rx="8" fill="#E2BA6F" opacity="0.9" />
-  <text
-    x="146"
-    y="352"
-    font-family="Zemenay, Georgia, serif"
-    font-size="256"
-    font-weight="400"
-    fill="url(#qz-hero)"
-  >ቅ</text>
-  <text
-    x="324"
-    y="246"
-    font-family="Qal, sans-serif"
-    font-size="72"
-    font-weight="600"
-    fill="#F3EFE9"
-  >ዱስ</text>
-  <text
-    x="324"
-    y="330"
-    font-family="Niyala, serif"
-    font-size="72"
-    font-weight="400"
-    fill="#A39B90"
-  >ዜማ</text>
+  <!-- Exact 3-bar pulse mark from Logo.tsx (viewBox 22x36 scaled & centered) -->
+  <rect x="136" y="190" width="48" height="168" rx="24" fill="url(#qz-bar)" opacity="0.78" />
+  <rect x="232" y="96" width="48" height="320" rx="24" fill="url(#qz-bar)" />
+  <rect x="328" y="156" width="48" height="216" rx="24" fill="url(#qz-bar)" opacity="0.9" />
 </svg>

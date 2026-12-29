@@ -95,6 +95,7 @@ const COVER_THEMES: Record<string, CoverTheme> = {
   church: { bg: ["#581C87", "#9333EA"], accent: "#F3E8FF", icon: "church" },
   ethiopia: { bg: ["#166534", "#CA8A04"], accent: "#FEF9C3", icon: "flag" },
   children: { bg: ["#0284C7", "#38BDF8"], accent: "#E0F2FE", icon: "star" },
+  wereb: { bg: ["#92400E", "#D4A44C"], accent: "#FEF3C7", icon: "music" },
 };
 
 const FALLBACK_THEMES: CoverTheme[] = [

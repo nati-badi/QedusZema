@@ -16,7 +16,7 @@ export interface ActionSheetItem {
 
 interface ActionSheetProps {
   isOpen: boolean;
-  title: string;
+  title?: string;
   subtitle?: string;
   closeLabel: string;
   hideCloseButton?: boolean;
@@ -56,7 +56,7 @@ export function ActionSheet({
       class="player-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={title || subtitle || closeLabel}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -68,34 +68,36 @@ export function ActionSheet({
         onClickCapture={sheetSwipe.onClickCapture}
       >
         <div class="sheet-grabber" aria-hidden="true" />
-        <div class="modal-sheet-header">
-          <div class="action-sheet-heading">
-            <h3 class="modal-sheet-title">{title}</h3>
-            {subtitle && <p class="action-sheet-subtitle">{subtitle}</p>}
-          </div>
-          {!hideCloseButton && (
-            <button
-              type="button"
-              class="sheet-icon-btn"
-              onClick={onClose}
-              aria-label={closeLabel}
-            >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                aria-hidden="true"
+        {(title || subtitle || !hideCloseButton) && (
+          <div class="modal-sheet-header">
+            <div class="action-sheet-heading">
+              {title && <h3 class="modal-sheet-title">{title}</h3>}
+              {subtitle && <p class="action-sheet-subtitle">{subtitle}</p>}
+            </div>
+            {!hideCloseButton && (
+              <button
+                type="button"
+                class="sheet-icon-btn"
+                onClick={onClose}
+                aria-label={closeLabel}
               >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          )}
-        </div>
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            )}
+          </div>
+        )}
 
         {children}
 
