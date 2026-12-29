@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import type { Language, ThemeMode } from "../types";
+import type { AmharicFont, Language, ThemeMode } from "../types";
 import type { Strings } from "../i18n";
 import type { AdminState } from "../hooks/useAdmin";
 import type { DownloadsState } from "../hooks/useDownloads";
@@ -21,6 +21,8 @@ interface SettingsViewProps {
   onLanguageChange: (lang: Language) => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
+  amharicFont: AmharicFont;
+  onAmharicFontChange: (font: AmharicFont) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
   downloads: DownloadsState;
@@ -39,6 +41,8 @@ export function SettingsView({
   onLanguageChange,
   theme,
   onThemeChange,
+  amharicFont,
+  onAmharicFontChange,
   fontSize,
   onFontSizeChange,
   downloads,
@@ -183,6 +187,31 @@ export function SettingsView({
                       : mode === "light"
                       ? t.themeLight
                       : t.themeDark}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <span class="settings-label">{t.amharicFontLabel}</span>
+              <div class="segmented" role="group" aria-label={t.amharicFontLabel}>
+                {(
+                  [
+                    { id: "default", label: t.fontDefault },
+                    { id: "balderasu", label: "Balderasu" },
+                    { id: "nokia", label: "Nokia" },
+                    { id: "mulat", label: "Mulat" },
+                    { id: "chiret", label: "Chiret" },
+                  ] as { id: AmharicFont; label: string }[]
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    class={`seg-btn ${amharicFont === f.id ? "active" : ""}`}
+                    aria-pressed={amharicFont === f.id}
+                    onClick={() => onAmharicFontChange(f.id)}
+                  >
+                    {f.label}
                   </button>
                 ))}
               </div>
@@ -343,21 +372,14 @@ export function SettingsView({
         />
         <main class="page-container settings-page">
           <section class="settings-card">
-            <div class="admin-card-header">
-              <h3 class="settings-card-title">{t.adminSection}</h3>
-              <span class={`admin-status-badge ${admin.isAdmin ? "unlocked" : "locked"}`}>
-                {admin.isAdmin ? t.adminUnlockedBadge : t.adminLockedBadge}
-              </span>
-            </div>
-
             {admin.isAdmin && admin.config ? (
               <div class="admin-unlocked-body">
-                <p class="about-text">{t.adminConnectedRepo(admin.config.repo)}</p>
-                {admin.audioRepoSizeMB !== null && (
-                  <p class="field-hint">
-                    {t.adminStorageUsage(admin.audioRepoSizeMB)}
-                  </p>
-                )}
+                <div class="admin-card-header">
+                  <p class="about-text">{t.adminConnectedRepo(admin.config.repo)}</p>
+                  <span class="admin-status-badge unlocked">
+                    {t.adminUnlockedBadge}
+                  </span>
+                </div>
                 {admin.audioRepoWarning && admin.audioRepoSizeMB !== null && (
                   <div class="warning-banner" role="alert">
                     {t.audioRepoWarning(admin.audioRepoSizeMB)}
@@ -368,7 +390,6 @@ export function SettingsView({
 
                 <div class="audio-stash-section">
                   <h4 class="audio-stash-title">{t.audioStashTitle}</h4>
-                  <p class="field-hint">{t.audioStashHint}</p>
 
                   <div class="audio-stash-list">
                     <div
@@ -455,44 +476,46 @@ export function SettingsView({
                     })}
                   </div>
 
-                  <form
-                    class="audio-stash-add-form"
-                    onSubmit={(e) => void handleAddStashRepo(e)}
-                  >
-                    <p class="field-label">{t.audioStashAddTitle}</p>
-                    <input
-                      type="text"
-                      class="text-input"
-                      value={newStashRepo}
-                      onInput={(e) => setNewStashRepo(e.currentTarget.value)}
-                      placeholder="owner/audio-repo-2"
-                      autocomplete="off"
-                      spellcheck={false}
-                      disabled={stashBusy || !isOnline}
-                    />
-                    <input
-                      type="url"
-                      class="text-input"
-                      value={newStashBaseUrl}
-                      onInput={(e) => setNewStashBaseUrl(e.currentTarget.value)}
-                      placeholder={t.adminAudioBaseUrlPlaceholder}
-                      autocomplete="off"
-                      spellcheck={false}
-                      disabled={stashBusy || !isOnline}
-                    />
-                    {stashError && (
-                      <p class="field-error" role="alert">
-                        {stashError}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      class="primary-btn compact"
-                      disabled={stashBusy || !isOnline || !newStashRepo.trim()}
+                  <details class="help-item audio-stash-add-details">
+                    <summary>{t.audioStashAddTitle}</summary>
+                    <form
+                      class="audio-stash-add-form"
+                      onSubmit={(e) => void handleAddStashRepo(e)}
                     >
-                      {stashBusy ? t.audioStashAdding : t.audioStashAddBtn}
-                    </button>
-                  </form>
+                      <input
+                        type="text"
+                        class="text-input"
+                        value={newStashRepo}
+                        onInput={(e) => setNewStashRepo(e.currentTarget.value)}
+                        placeholder="owner/audio-repo-2"
+                        autocomplete="off"
+                        spellcheck={false}
+                        disabled={stashBusy || !isOnline}
+                      />
+                      <input
+                        type="url"
+                        class="text-input"
+                        value={newStashBaseUrl}
+                        onInput={(e) => setNewStashBaseUrl(e.currentTarget.value)}
+                        placeholder={t.adminAudioBaseUrlPlaceholder}
+                        autocomplete="off"
+                        spellcheck={false}
+                        disabled={stashBusy || !isOnline}
+                      />
+                      {stashError && (
+                        <p class="field-error" role="alert">
+                          {stashError}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        class="primary-btn compact"
+                        disabled={stashBusy || !isOnline || !newStashRepo.trim()}
+                      >
+                        {stashBusy ? t.audioStashAdding : t.audioStashAddBtn}
+                      </button>
+                    </form>
+                  </details>
                 </div>
 
                 <hr class="action-menu-divider" />

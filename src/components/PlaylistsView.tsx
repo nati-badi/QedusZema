@@ -4,6 +4,7 @@ import type { Strings } from "../i18n";
 import { findVersionById, getVersions, toPlayerTrack } from "../utils/muzmur";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { AlphaIndexRail, getAlphaGroupKey } from "./AlphaIndexRail";
 import { PlaylistCover } from "./PlaylistCover";
 
 interface PlaylistsViewProps {
@@ -352,8 +353,30 @@ export function PlaylistsView({
             <div class="empty-state">
               <p class="empty-hint">{t.playlistEmptyHint}</p>
             </div>
-          ) : (
-            <ul class="muzmur-group-card" role="list" ref={listRef}>
+          ) : (() => {
+            const plLetters: string[] = [];
+            const plLetterIdx = new Map<string, number>();
+            items.forEach((entry, i) => {
+              const title =
+                selectedPlaylist.builtIn || entry.storedId === entry.muzmur.id
+                  ? entry.muzmur.title
+                  : entry.version.title || entry.muzmur.title;
+              const key = getAlphaGroupKey(title);
+              if (!plLetterIdx.has(key)) {
+                plLetterIdx.set(key, i);
+                plLetters.push(key);
+              }
+            });
+            const canShowPlRail =
+              !reorderMode && items.length >= 8 && plLetters.length >= 3;
+
+            return (
+              <>
+                <ul
+                  class={`muzmur-group-card ${canShowPlRail ? "has-index-rail" : ""}`}
+                  role="list"
+                  ref={listRef}
+                >
               {items.map((entry, idx) => {
                 const { storedId, muzmur: m, version: v } = entry;
                 const versions = getVersions(m);
@@ -502,7 +525,29 @@ export function PlaylistsView({
                 );
               })}
             </ul>
-          )}
+                {canShowPlRail && (
+                  <AlphaIndexRail
+                    letters={plLetters}
+                    onSelectLetter={(letter) => {
+                      const idx = plLetterIdx.get(letter);
+                      if (idx === undefined) return;
+                      const el = listRef.current?.children[idx] as
+                        | HTMLElement
+                        | undefined;
+                      if (el) {
+                        const top =
+                          el.getBoundingClientRect().top + window.scrollY - 72;
+                        window.scrollTo({
+                          top: Math.max(0, top),
+                          behavior: "auto",
+                        });
+                      }
+                    }}
+                  />
+                )}
+              </>
+            );
+          })()}
 
           <ActionSheet
             isOpen={detailMenuOpen}

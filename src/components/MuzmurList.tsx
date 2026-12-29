@@ -79,11 +79,9 @@ export function MuzmurList({
     setVisibleCount(PAGE_SIZE);
   }, [searchQuery, lengthFilter, categoryFilter]);
 
-  const isSearching = searchQuery.trim().length > 0;
-
-  // Group and order items by Ethiopic family when not searching (One UI Contacts style)
+  // Group and order items by Ethiopic family whenever the list is long enough
   const { orderedItems, indexLetters, letterStartIndex } = useMemo(() => {
-    if (isSearching || items.length <= 30) {
+    if (items.length < 8) {
       return {
         orderedItems: items,
         indexLetters: [] as string[],
@@ -132,12 +130,9 @@ export function MuzmurList({
       indexLetters: letters,
       letterStartIndex: startMap,
     };
-  }, [items, isSearching]);
+  }, [items]);
 
-  const canShowRail =
-    !isSearching &&
-    !filterOpen &&
-    indexLetters.length >= 2;
+  const canShowRail = !filterOpen && indexLetters.length >= 2;
 
   const hasMore = visibleCount < orderedItems.length;
   const remainingCount = orderedItems.length - visibleCount;

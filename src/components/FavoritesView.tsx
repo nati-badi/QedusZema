@@ -1,6 +1,8 @@
+import { useCallback, useMemo, useRef } from "preact/hooks";
 import type { Muzmur, PlayerTrack } from "../types";
 import type { Strings } from "../i18n";
 import { getAllPlayableTracks, getVersions } from "../utils/muzmur";
+import { AlphaIndexRail, getAlphaGroupKey } from "./AlphaIndexRail";
 
 interface FavoritesViewProps {
   t: Strings;
@@ -17,6 +19,35 @@ export function FavoritesView({
 }: FavoritesViewProps) {
   const playableTracks = getAllPlayableTracks(favorites);
   const hasPlayable = playableTracks.length > 0;
+  const itemRefs = useRef<Record<string, HTMLLIElement | null>>({});
+
+  const { indexLetters, firstIndexByLetter } = useMemo(() => {
+    const letters: string[] = [];
+    const map = new Map<string, string>();
+    for (const m of favorites) {
+      const key = getAlphaGroupKey(m.title);
+      if (!map.has(key)) {
+        map.set(key, m.id);
+        letters.push(key);
+      }
+    }
+    return { indexLetters: letters, firstIndexByLetter: map };
+  }, [favorites]);
+
+  const handleSelectLetter = useCallback(
+    (letter: string) => {
+      const id = firstIndexByLetter.get(letter);
+      if (!id) return;
+      const el = itemRefs.current[id];
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - 72;
+        window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+      }
+    },
+    [firstIndexByLetter]
+  );
+
+  const canShowRail = favorites.length >= 8 && indexLetters.length >= 3;
 
   return (
     <main class="page-container">
@@ -42,12 +73,21 @@ export function FavoritesView({
           <p class="empty-hint">{t.favoritesEmptyHint}</p>
         </div>
       ) : (
-        <ul class="muzmur-group-card" role="list">
+        <ul
+          class={`muzmur-group-card ${canShowRail ? "has-index-rail" : ""}`}
+          role="list"
+        >
           {favorites.map((m) => {
             const versions = getVersions(m);
             const hasAudio = versions.some((v) => Boolean(v.audio));
             return (
-              <li key={m.id} class="muzmur-group-item">
+              <li
+                key={m.id}
+                ref={(el) => {
+                  itemRefs.current[m.id] = el;
+                }}
+                class="muzmur-group-item"
+              >
                 <button
                   type="button"
                   class="muzmur-row"
@@ -80,6 +120,13 @@ export function FavoritesView({
             );
           })}
         </ul>
+      )}
+
+      {canShowRail && (
+        <AlphaIndexRail
+          letters={indexLetters}
+          onSelectLetter={handleSelectLetter}
+        />
       )}
     </main>
   );
