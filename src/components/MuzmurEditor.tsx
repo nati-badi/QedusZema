@@ -4,6 +4,7 @@ import type {
   Muzmur,
   MuzmurDraft,
   MuzmurVersion,
+  Playlist,
   PublishProgress,
 } from "../types";
 import type { Strings } from "../i18n";
@@ -45,6 +46,7 @@ interface MuzmurEditorProps {
   ) => Promise<void>;
   audioRepoSizeMB: number | null;
   audioRepoWarning: boolean;
+  playlists?: Playlist[];
   onClose: () => void;
   onOpenMoveSheet?: (opts: { sourceId?: string; targetId?: string }) => void;
 }
@@ -69,6 +71,7 @@ export function MuzmurEditor({
   onPublishDraft,
   audioRepoSizeMB,
   audioRepoWarning,
+  playlists = [],
   onClose,
   onOpenMoveSheet,
 }: MuzmurEditorProps) {
@@ -148,6 +151,8 @@ export function MuzmurEditor({
 
   // Publish state (keeps draft on failure and allows retry)
   const [publishing, setPublishing] = useState(false);
+  const [publishCountdown, setPublishCountdown] = useState<number | null>(null);
+  const publishCountdownTimerRef = useRef<number | null>(null);
   const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -239,7 +244,14 @@ export function MuzmurEditor({
     };
   }, []);
 
-  // Auto-save draft on phone only (debounced)
+  // Auto-save draft on phone only (debounced) when content actually changed
+  const initialFingerprintRef = useRef(
+    JSON.stringify({ title: initialDraft.title, versions: initialDraft.versions })
+  );
+  const hasDraftChanges = (d: MuzmurDraft) =>
+    JSON.stringify({ title: d.title, versions: d.versions }) !==
+    initialFingerprintRef.current;
+
   const isFirstRenderRef = useRef(true);
   const latestDraftRef = useRef(draft);
   latestDraftRef.current = draft;
@@ -249,7 +261,7 @@ export function MuzmurEditor({
       isFirstRenderRef.current = false;
       return;
     }
-    if (!isDraftMeaningful(draft)) return;
+    if (!isDraftMeaningful(draft) || !hasDraftChanges(draft)) return;
 
     setSaveStatus("saving");
     const timer = window.setTimeout(() => {
@@ -741,10 +753,69 @@ export function MuzmurEditor({
   const handleClose = async () => {
     if (publishing) return;
     if (isRecording) stopMicRecording();
-    if (isDraftMeaningful(latestDraftRef.current)) {
+    if (
+      isDraftMeaningful(latestDraftRef.current) &&
+      hasDraftChanges(latestDraftRef.current)
+    ) {
       await onSaveDraft(latestDraftRef.current);
     }
     onClose();
+  };
+
+  const cancelPublishCountdown = () => {
+    if (publishCountdownTimerRef.current !== null) {
+      window.clearInterval(publishCountdownTimerRef.current);
+      publishCountdownTimerRef.current = null;
+    }
+    setPublishCountdown(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (publishCountdownTimerRef.current !== null) {
+        window.clearInterval(publishCountdownTimerRef.current);
+      }
+    };
+  }, []);
+
+  const startPublishCountdown = () => {
+    if (publishing || publishCountdown !== null) return;
+    setPublishError(null);
+    let remaining = 3;
+    setPublishCountdown(remaining);
+    publishCountdownTimerRef.current = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        cancelPublishCountdown();
+        void handlePublish();
+      } else {
+        setPublishCountdown(remaining);
+      }
+    }, 1000);
+  };
+
+  const handleSaveDraftAndClose = async () => {
+    if (publishing) return;
+    cancelPublishCountdown();
+    if (isRecording) stopMicRecording();
+    if (isDraftMeaningful(latestDraftRef.current)) {
+      await onSaveDraft(latestDraftRef.current);
+      setSaveStatus("saved");
+    }
+    onClose();
+  };
+
+  const toggleTargetPlaylist = (playlistId: string) => {
+    setDraft((prev) => {
+      const current = prev.targetPlaylistIds ?? [];
+      const exists = current.includes(playlistId);
+      return {
+        ...prev,
+        targetPlaylistIds: exists
+          ? current.filter((id) => id !== playlistId)
+          : [...current, playlistId],
+      };
+    });
   };
 
   const handlePublish = async () => {
@@ -1076,9 +1147,23 @@ export function MuzmurEditor({
           <>
             <button
               type="button"
+              class="top-bar-icon-btn"
+              disabled={publishing || publishCountdown !== null}
+              onClick={() => void handleSaveDraftAndClose()}
+              aria-label={t.saveDraftBtn}
+              title={t.saveDraftBtn}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
+              </svg>
+            </button>
+            <button
+              type="button"
               class="primary-btn compact"
-              disabled={publishing}
-              onClick={() => void handlePublish()}
+              disabled={publishing || publishCountdown !== null}
+              onClick={startPublishCountdown}
             >
               {publishing ? t.publishing : t.publishToGitHub}
             </button>
@@ -1089,10 +1174,10 @@ export function MuzmurEditor({
               onClick={() => setToolsMenuOpen(true)}
               aria-label={t.editorToolsTitle}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="12" r="2" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="2" />
                 <circle cx="12" cy="12" r="2" />
-                <circle cx="19" cy="12" r="2" />
+                <circle cx="12" cy="19" r="2" />
               </svg>
             </button>
           </>
@@ -1113,6 +1198,24 @@ export function MuzmurEditor({
         <div class="warning-banner" role="alert">
           {t.audioRepoWarning(audioRepoSizeMB)}
         </div>
+      )}
+
+      {/* Cancelable publish countdown */}
+      {publishCountdown !== null && !publishing && (
+        <section class="publish-progress-card" role="status" aria-live="polite">
+          <div class="publish-progress-row">
+            <span class="publish-progress-label">
+              {t.publishingInSeconds(publishCountdown)}
+            </span>
+            <button
+              type="button"
+              class="ghost-btn compact danger"
+              onClick={cancelPublishCountdown}
+            >
+              {t.cancel}
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Live publish progress */}
@@ -1841,6 +1944,41 @@ export function MuzmurEditor({
           </div>
         )}
       </section>
+
+      {playlists.length > 0 && (
+        <section class="editor-card">
+          <details class="help-item">
+            <summary>
+              {t.addToPlaylistsOptional}
+              {(draft.targetPlaylistIds?.length ?? 0) > 0
+                ? ` (${draft.targetPlaylistIds!.length})`
+                : ""}
+            </summary>
+            <div
+              class="filter-chip-grid"
+              role="group"
+              aria-label={t.addToPlaylistsOptional}
+              style={{ marginTop: "10px" }}
+            >
+              {playlists.map((pl) => {
+                const selected = (draft.targetPlaylistIds ?? []).includes(pl.id);
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    class={`filter-icon-chip ${selected ? "active" : ""}`}
+                    aria-pressed={selected}
+                    disabled={publishing}
+                    onClick={() => toggleTargetPlaylist(pl.id)}
+                  >
+                    {pl.name}
+                  </button>
+                );
+              })}
+            </div>
+          </details>
+        </section>
+      )}
 
       {syncRecorderOpen && activeAudioPreviewUrl && (() => {
         const previewVer =
