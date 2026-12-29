@@ -21,7 +21,7 @@ const AUDIO_EXTENSIONS = new Set([
 const VERSE_MARKER = "አዝ፡-";
 const TRANSLATION_MARKER = "--- ትርጉም ---";
 const SYNC_MARKER = "--- sync ---";
-const SYNC_LINE_REGEX = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(-?\d+)(?:\s*\|.*)?$/;
+const SYNC_LINE_REGEX = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(-?\d+)(?::(\d+))?(?:\s*\|.*)?$/;
 const AUDIO_REPO_WARN_BYTES = 850 * 1024 * 1024; // 850 MB
 
 function parseSyncCueLine(line) {
@@ -32,11 +32,15 @@ function parseSyncCueLine(line) {
   const fracRaw = match[3] ?? "0";
   const frac = Number.parseInt(fracRaw.padEnd(3, "0").slice(0, 3), 10) / 1000;
   const lineIndex = Number.parseInt(match[4], 10);
+  const wordIndex =
+    match[5] !== undefined ? Number.parseInt(match[5], 10) : undefined;
   if (!Number.isFinite(mins) || !Number.isFinite(secs) || !Number.isFinite(lineIndex) || lineIndex < -1) {
     return null;
   }
   const time = Math.round((mins * 60 + secs + frac) * 100) / 100;
-  return { time, lineIndex };
+  return wordIndex !== undefined && Number.isFinite(wordIndex) && wordIndex >= 0
+    ? { time, lineIndex, wordIndex }
+    : { time, lineIndex };
 }
 
 function parseArgs(argv) {

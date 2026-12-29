@@ -278,30 +278,59 @@ def parse_rebi_pdf(pdf_path: Path):
 
 
 def format_mezmur_body(lines: list[str]) -> str:
-    """Convert raw PDF lines into QedusZema .txt body format (አዝ፡- and --- ትርጉም ---)."""
-    lyric_lines = []
-    trans_lines = []
+    """Convert raw PDF lines into QedusZema .txt body format (አዝ፡- and --- ትርጉም ---).
+
+    Separates refrain, verses, and translation using `አዝ` markers, blank lines,
+    translation headers, and special separator lines like `።።።` / `---` / `...`.
+    """
+    lyric_lines: list[str] = []
+    trans_lines: list[str] = []
     in_trans = False
 
-    for line in lines:
+    az_re = re.compile(r"^አዝ(?:ማች)?[\s.…።፡:,\-–—_/]*(.*)$")
+    trans_re = re.compile(
+        r"^(?:\(\s*)?(?:ትርጉም|ትርጓሜ|ትርጉሙ|ፍቺ|ፍቺው)(?:\s*\))?\s*[:፡።\-–—.…]*\s*(.*)$"
+    )
+    sep_re = re.compile(r"^[።.…\-–—=_*•~·\s]{3,}$")
+
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            if in_trans:
+                if trans_lines and trans_lines[-1] != "":
+                    trans_lines.append("")
+            else:
+                if lyric_lines and lyric_lines[-1] != "":
+                    lyric_lines.append("")
+            continue
+
         if not in_trans:
-            mt = TRANS_RE.match(line)
+            mt = trans_re.match(line)
             if mt:
                 in_trans = True
                 rest = mt.group(1).strip()
                 if rest:
                     trans_lines.append(rest)
                 continue
-            if AZ_RE.match(line):
-                rest = AZ_RE.sub("", line).strip()
-                lyric_lines.append("")
+            if sep_re.match(line):
+                if lyric_lines and lyric_lines[-1] != "":
+                    lyric_lines.append("")
+                continue
+            am = az_re.match(line)
+            if am:
+                rest = am.group(1).strip()
+                if lyric_lines and lyric_lines[-1] != "":
+                    lyric_lines.append("")
+                lyric_lines.append("አዝ፡-")
                 if rest:
-                    lyric_lines.append(f"አዝ፡- {rest}")
-                else:
-                    lyric_lines.append("አዝ፡-")
+                    lyric_lines.append(rest)
                 continue
             lyric_lines.append(line)
         else:
+            if sep_re.match(line):
+                if trans_lines and trans_lines[-1] != "":
+                    trans_lines.append("")
+                continue
             trans_lines.append(line)
 
     # Trim leading/trailing blank lines
@@ -309,6 +338,10 @@ def format_mezmur_body(lines: list[str]) -> str:
         lyric_lines.pop(0)
     while lyric_lines and lyric_lines[-1] == "":
         lyric_lines.pop()
+    while trans_lines and trans_lines[0] == "":
+        trans_lines.pop(0)
+    while trans_lines and trans_lines[-1] == "":
+        trans_lines.pop()
 
     out = "\n".join(lyric_lines)
     if trans_lines:

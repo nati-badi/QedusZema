@@ -2,7 +2,14 @@ import type { SyncedLyricCue } from "../types";
 
 export const SYNC_MARKER = "--- sync ---";
 
-const SYNC_LINE_REGEX = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(-?\d+)(?:\s*\|.*)?$/;
+const SYNC_LINE_REGEX = /^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(-?\d+)(?::(\d+))?(?:\s*\|.*)?$/;
+
+/**
+ * Splits a lyric line into displayable words (preserving repeat marks like /2/ as tokens).
+ */
+export function splitLyricWords(line: string): string[] {
+  return line.trim().split(/\s+/).filter(Boolean);
+}
 
 /**
  * Formats seconds into canonical LRC timestamp `[mm:ss.xx]`.
@@ -44,11 +51,15 @@ export function parseSyncCueLine(line: string): SyncedLyricCue | null {
   const fracRaw = match[3] ?? "0";
   const frac = Number.parseInt(fracRaw.padEnd(3, "0").slice(0, 3), 10) / 1000;
   const lineIndex = Number.parseInt(match[4], 10);
+  const wordIndex =
+    match[5] !== undefined ? Number.parseInt(match[5], 10) : undefined;
   if (!Number.isFinite(mins) || !Number.isFinite(secs) || !Number.isFinite(lineIndex)) {
     return null;
   }
   const time = Math.round((mins * 60 + secs + frac) * 100) / 100;
-  return { time, lineIndex };
+  return wordIndex !== undefined && Number.isFinite(wordIndex) && wordIndex >= 0
+    ? { time, lineIndex, wordIndex }
+    : { time, lineIndex };
 }
 
 /**
@@ -71,10 +82,18 @@ export function normalizeSyncedLyrics(
     ) {
       continue;
     }
-    cleaned.push({
+    const base: SyncedLyricCue = {
       time: Math.round(c.time * 100) / 100,
       lineIndex: c.lineIndex,
-    });
+    };
+    if (
+      typeof c.wordIndex === "number" &&
+      Number.isInteger(c.wordIndex) &&
+      c.wordIndex >= 0
+    ) {
+      base.wordIndex = c.wordIndex;
+    }
+    cleaned.push(base);
   }
   if (cleaned.length === 0) return null;
   cleaned.sort((a, b) => a.time - b.time);

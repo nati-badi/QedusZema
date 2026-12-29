@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
+  AmharicFont,
   Catalog,
   CategoryFilter,
   Language,
@@ -51,8 +52,7 @@ import {
   AddToPlaylistSheet,
   type PlaylistSheetTarget,
 } from "./components/AddToPlaylistSheet";
-import { MiniPlayer } from "./components/MiniPlayer";
-import { FullPlayer } from "./components/FullPlayer";
+import { MorphPlayer } from "./components/MorphPlayer";
 import { usePlayer } from "./hooks/usePlayer";
 import { useDownloads } from "./hooks/useDownloads";
 import { useUserData } from "./hooks/useUserData";
@@ -67,6 +67,7 @@ import {
 } from "./utils/githubPublish";
 
 const STORAGE_THEME = "qz_theme";
+const STORAGE_AM_FONT = "qz_am_font";
 const STORAGE_LANG = "qz_lang";
 const STORAGE_FONT_SIZE = "qz_font_size";
 
@@ -141,6 +142,13 @@ export function App() {
   );
   const [theme, setTheme] = useState<ThemeMode>(() =>
     readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
+  );
+  const [amharicFont, setAmharicFont] = useState<AmharicFont>(() =>
+    readStored(
+      STORAGE_AM_FONT,
+      ["default", "balderasu", "nokia", "mulat", "chiret"] as const,
+      "default"
+    )
   );
   const [fontSize, setFontSize] = useState<number>(readStoredFontSize);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -274,6 +282,15 @@ export function App() {
     }
   }, [language]);
 
+  useEffect(() => {
+    document.documentElement.dataset.amFont = amharicFont;
+    try {
+      localStorage.setItem(STORAGE_AM_FONT, amharicFont);
+    } catch {
+      // Ignore
+    }
+  }, [amharicFont]);
+
   // Persist lyrics font size
   useEffect(() => {
     try {
@@ -287,7 +304,9 @@ export function App() {
   // Sync browser back/forward navigation with hash
   useEffect(() => {
     const onHashChange = () => {
-      setSelectedRoute(parseMuzmurHash(window.location.hash));
+      const next = parseMuzmurHash(window.location.hash);
+      if (!next) pushedMuzmurHashRef.current = false;
+      setSelectedRoute(next);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -382,6 +401,17 @@ export function App() {
       });
 
       admin.setAudioRepoSize(result.audioRepoSizeMB);
+
+      // Add to any selected playlists on publish
+      const publishedMuzmurId = draft.sourceMuzmurId ?? result.assignedIds[0];
+      if (publishedMuzmurId && draft.targetPlaylistIds && draft.targetPlaylistIds.length > 0) {
+        for (const plId of draft.targetPlaylistIds) {
+          const pl = userData.playlists.find((p) => p.id === plId);
+          if (pl && !pl.muzmurIds.includes(publishedMuzmurId)) {
+            userData.toggleMuzmurInPlaylist(plId, publishedMuzmurId);
+          }
+        }
+      }
 
       // Remove published draft & any merged local moves for this target
       await draftsState.deleteDraft(draft.id);
@@ -648,6 +678,8 @@ export function App() {
     return null;
   }, [muzmurs, selectedRoute]);
 
+  const pushedMuzmurHashRef = useRef(false);
+
   const openMuzmur = (m: Muzmur, versionId?: string) => {
     const targetVersionId = versionId ?? null;
     if (!selectedRoute) {
@@ -655,6 +687,7 @@ export function App() {
     }
     setDeleteError(null);
     setSelectedRoute({ id: m.id, versionId: targetVersionId });
+    pushedMuzmurHashRef.current = true;
     window.location.hash = buildMuzmurHash(m, targetVersionId);
     window.scrollTo({ top: 0 });
   };
@@ -692,11 +725,29 @@ export function App() {
     prevPlaylistIdRef.current = selectedPlaylistId;
   }, [selectedPlaylistId]);
 
+  const allPlaylists = useMemo(
+    () => [...builtInPlaylists, ...userData.playlists],
+    [builtInPlaylists, userData.playlists]
+  );
+
+  const activePlaylist = useMemo(
+    () =>
+      selectedPlaylistId
+        ? allPlaylists.find((p) => p.id === selectedPlaylistId) ?? null
+        : null,
+    [allPlaylists, selectedPlaylistId]
+  );
+
   // Integrate sub-views with the system Back button / edge-swipe back
   useBackButton(
     activeTab === "playlists" && selectedPlaylistId !== null,
     () => setSelectedPlaylistId(null),
-    "playlist-detail"
+    "playlist-root"
+  );
+  useBackButton(
+    activeTab === "playlists" && Boolean(activePlaylist?.parentId),
+    () => setSelectedPlaylistId(activePlaylist?.parentId ?? null),
+    "playlist-child"
   );
   useBackButton(
     activeTab === "settings" && settingsSection !== null,
@@ -724,7 +775,20 @@ export function App() {
   const closeMuzmur = () => {
     setSelectedRoute(null);
     if (window.location.hash) {
-      window.location.hash = "";
+      if (pushedMuzmurHashRef.current) {
+        pushedMuzmurHashRef.current = false;
+        window.history.back();
+      } else {
+        try {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            window.location.pathname + window.location.search
+          );
+        } catch {
+          window.location.hash = "";
+        }
+      }
     }
   };
 
@@ -981,6 +1045,7 @@ export function App() {
           onPublishDraft={handlePublishDraft}
           audioRepoSizeMB={admin.audioRepoSizeMB}
           audioRepoWarning={admin.audioRepoWarning}
+          playlists={allPlaylists}
           onClose={() => {
             setEditingDraft(null);
             setActiveTab("add");
@@ -1021,6 +1086,27 @@ export function App() {
                     resolvedSelection.muzmur,
                     resolvedSelection.versionId
                   )
+              : undefined
+          }
+          onDeleteVersion={
+            admin.isAdmin
+              ? (versionId: string) => {
+                  const m = resolvedSelection.muzmur;
+                  const baseDraft = muzmurToDraft(m);
+                  const remaining = baseDraft.versions.filter(
+                    (v) => v.id !== versionId
+                  );
+                  if (remaining.length === 0) return;
+                  const updatedDraft: MuzmurDraft = {
+                    ...baseDraft,
+                    versions: remaining,
+                    updatedAt: Date.now(),
+                  };
+                  void draftsState.saveDraft(updatedDraft).then(() => {
+                    setEditingInitialVersionId(remaining[0].id);
+                    setEditingDraft(updatedDraft);
+                  });
+                }
               : undefined
           }
           onDelete={
@@ -1105,6 +1191,8 @@ export function App() {
               onLanguageChange={setLanguage}
               theme={theme}
               onThemeChange={setTheme}
+              amharicFont={amharicFont}
+              onAmharicFontChange={setAmharicFont}
               fontSize={fontSize}
               onFontSizeChange={setFontSize}
               downloads={downloads}
@@ -1128,10 +1216,16 @@ export function App() {
         </div>
       )}
 
-      <MiniPlayer
+      <MorphPlayer
         t={t}
         player={player}
+        isOpen={playerOpen}
         onExpand={() => setPlayerOpen(true)}
+        onClose={() => setPlayerOpen(false)}
+        onOpenLyrics={(muzmurId, versionId) => {
+          const found = muzmurs.find((m) => m.id === muzmurId);
+          if (found) openMuzmur(found, versionId);
+        }}
       />
 
       <BottomNav
@@ -1139,17 +1233,6 @@ export function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         isAdmin={admin.isAdmin}
-      />
-
-      <FullPlayer
-        t={t}
-        player={player}
-        isOpen={playerOpen}
-        onClose={() => setPlayerOpen(false)}
-        onOpenLyrics={(muzmurId, versionId) => {
-          const found = muzmurs.find((m) => m.id === muzmurId);
-          if (found) openMuzmur(found, versionId);
-        }}
       />
 
       <AddToPlaylistSheet

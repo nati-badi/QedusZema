@@ -387,14 +387,39 @@ def parse_mezmurs_from_lines(lines: list[str], min_num: int, max_num: int) -> li
 
 
 def format_mezmur_txt(title: str, raw_lines: list[str]) -> str:
-    """Format a mezmur into QedusZema content/<id>.txt format."""
+    """Format a mezmur into QedusZema content/<id>.txt format.
+
+    Cleanly separates refrain, verses, and translation using:
+    - `አዝ` / `አዝማች` markers (standalone or with inline text / punctuation)
+    - translation headers (`ትርጉም`, `ትርጓሜ`, `ፍቺ`, etc.)
+    - special separator lines (`።።።`, `---`, `...`, `***`, etc.)
+    - blank lines between stanzas
+    """
     body_lines: list[str] = []
     trans_lines: list[str] = []
     in_translation = False
 
-    for line in raw_lines:
+    az_re = re.compile(r"^አዝ(?:ማች)?[\s.…።፡:,\-–—_/]*(.*)$")
+    trans_re = re.compile(
+        r"^(?:\(\s*)?(?:ትርጉም|ትርጓሜ|ትርጉሙ|ፍቺ|ፍቺው)(?:\s*\))?\s*[:፡።\-–—.…]*\s*(.*)$"
+    )
+    sep_re = re.compile(r"^[።.…\-–—=_*•~·\s]{3,}$")
+
+    for raw in raw_lines:
+        line = raw.strip()
+
+        # Blank line: preserve a single stanza break
+        if not line:
+            if in_translation:
+                if trans_lines and trans_lines[-1] != "":
+                    trans_lines.append("")
+            else:
+                if body_lines and body_lines[-1] != "":
+                    body_lines.append("")
+            continue
+
         # Detect translation header
-        tm = re.match(r"^ትርጉም\s*[:፡-]+\s*(.*)$", line)
+        tm = trans_re.match(line)
         if tm:
             in_translation = True
             rest = tm.group(1).strip()
@@ -402,17 +427,42 @@ def format_mezmur_txt(title: str, raw_lines: list[str]) -> str:
                 trans_lines.append(rest)
             continue
 
+        # Special decorative/separator lines like "።።።", "---", "..."
+        if sep_re.match(line):
+            if in_translation:
+                if trans_lines and trans_lines[-1] != "":
+                    trans_lines.append("")
+            else:
+                if body_lines and body_lines[-1] != "":
+                    body_lines.append("")
+            continue
+
         if in_translation:
             trans_lines.append(line)
             continue
 
-        # Normalize refrain marker (አዝ . . . / አዝ--- / አዝ፡-)
-        if re.match(r"^አዝ[\s.\-፡:]*$", line):
-            body_lines.append("")
+        # Normalize refrain/verse marker (አዝ . . . / አዝ--- / አዝ፡- / አዝ።።። / አዝ <text>)
+        am = az_re.match(line)
+        if am:
+            if body_lines and body_lines[-1] != "":
+                body_lines.append("")
             body_lines.append("አዝ፡-")
+            rest = am.group(1).strip()
+            if rest:
+                body_lines.append(rest)
             continue
 
         body_lines.append(line)
+
+    # Trim leading/trailing blank lines
+    while body_lines and body_lines[0] == "":
+        body_lines.pop(0)
+    while body_lines and body_lines[-1] == "":
+        body_lines.pop()
+    while trans_lines and trans_lines[0] == "":
+        trans_lines.pop(0)
+    while trans_lines and trans_lines[-1] == "":
+        trans_lines.pop()
 
     # Clean up title
     clean_title = re.sub(r"\s+", " ", title).strip()

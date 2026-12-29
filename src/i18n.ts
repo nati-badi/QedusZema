@@ -31,6 +31,8 @@ export interface Strings {
   themeLight: string;
   themeDark: string;
   themeLabel: string;
+  amharicFontLabel: string;
+  fontDefault: string;
   languageLabel: string;
   // Player
   play: string;
@@ -164,6 +166,8 @@ export interface Strings {
   selectDrafts: string;
   selectAll: string;
   deselectAll: string;
+  discardSelected: (count: number) => string;
+  confirmDiscardSelected: (count: number) => string;
   publishSelected: (count: number) => string;
   publishBatchSuccessBanner: (count: number) => string;
   deleteQueuedBanner: (title: string) => string;
@@ -276,6 +280,11 @@ export interface Strings {
   audioStashSizeLabel: (sizeMB: number) => string;
   confirmRemoveAudioStash: (repo: string) => string;
   publishToGitHub: string;
+  saveDraftBtn: string;
+  publishingInSeconds: (sec: number) => string;
+  deleteThisVersion: string;
+  confirmDeleteVersion: (label: string, title: string) => string;
+  addToPlaylistsOptional: string;
   publishing: string;
   publishStageChecking: string;
   publishStageLoadingFfmpeg: string;
@@ -401,6 +410,8 @@ const en: Strings = {
   themeLight: "Light",
   themeDark: "Dark",
   themeLabel: "Theme",
+  amharicFontLabel: "Amharic font",
+  fontDefault: "Default",
   languageLabel: "Language",
   play: "Play",
   pause: "Pause",
@@ -530,6 +541,11 @@ const en: Strings = {
   selectDrafts: "Select",
   selectAll: "Select all",
   deselectAll: "Clear",
+  discardSelected: (n) => (n > 0 ? `Discard (${n})` : "Discard"),
+  confirmDiscardSelected: (n) =>
+    n === 1
+      ? "Discard this draft? Unsaved changes on this phone will be removed."
+      : `Discard ${n} selected drafts? Unsaved changes on this phone will be removed.`,
   publishSelected: (count) => `Publish (${count})`,
   publishBatchSuccessBanner: (count) =>
     `Published ${count} ${count === 1 ? "change" : "changes"}. Students will see the update shortly when online.`,
@@ -544,7 +560,7 @@ const en: Strings = {
   editMuzmur: "Edit",
   previewAsStudent: "Preview",
   backToEditor: "Back to editor",
-  previewBanner: "Student preview — this is exactly how students see it.",
+  previewBanner: "Student preview",
   fieldTitleLabel: "Title",
   fieldTitlePlaceholder: "e.g. በእንተ ማርያም",
   fieldVersionLabel: "Version tab label",
@@ -643,6 +659,12 @@ const en: Strings = {
   audioStashSizeLabel: (sizeMB) => `${sizeMB.toFixed(1)} MB / 1000 MB`,
   confirmRemoveAudioStash: (repo) => `Remove ${repo} from the audio stash list?\n\nExisting recordings in that repository will still play normally; this only stops new uploads from targeting it.`,
   publishToGitHub: "Publish",
+  saveDraftBtn: "Save draft",
+  publishingInSeconds: (sec) => `Publishing in ${sec}s…`,
+  deleteThisVersion: "Delete this version",
+  confirmDeleteVersion: (label, title) =>
+    `Delete only "${label}" from "${title}"? Other versions will stay untouched.`,
+  addToPlaylistsOptional: "Add to playlists (optional)",
   publishing: "Publishing…",
   publishStageChecking: "Checking for newer changes…",
   publishStageLoadingFfmpeg: "Preparing audio…",
@@ -768,6 +790,8 @@ const am: Strings = {
   themeLight: "ብሩህ",
   themeDark: "ጨለማ",
   themeLabel: "ገጽታ",
+  amharicFontLabel: "የአማርኛ ፊደል",
+  fontDefault: "መደበኛ",
   languageLabel: "ቋንቋ",
   play: "አጫውት",
   pause: "አቁም",
@@ -897,6 +921,11 @@ const am: Strings = {
   selectDrafts: "ምረጥ",
   selectAll: "ሁሉንም ምረጥ",
   deselectAll: "አጽዳ",
+  discardSelected: (n) => (n > 0 ? `አስወግድ (${n})` : "አስወግድ"),
+  confirmDiscardSelected: (n) =>
+    n === 1
+      ? "ይህን ረቂቅ ይሰረዝ? በዚህ ስልክ ላይ ያለው ያልታተመ ለውጥ ይጠፋል።"
+      : `የተመረጡትን ${n} ረቂቆች ይሰረዙ? በዚህ ስልክ ላይ ያሉት ያልታተሙ ለውጦች ይጠፋሉ።`,
   publishSelected: (count) => `አትም (${count})`,
   publishBatchSuccessBanner: (count) =>
     `${count} ለውጦች ታትመዋል። ተማሪዎች ኢንተርኔት ሲኖራቸው በቅርቡ ያገኙታል።`,
@@ -911,7 +940,7 @@ const am: Strings = {
   editMuzmur: "አስተካክል",
   previewAsStudent: "ቅድመ-ዕይታ",
   backToEditor: "ወደ አርታዒ ተመለስ",
-  previewBanner: "የተማሪ ቅድመ-ዕይታ — ተማሪዎች በትክክል እንደሚያዩት ነው።",
+  previewBanner: "የተማሪ ቅድመ-ዕይታ",
   fieldTitleLabel: "ርዕስ",
   fieldTitlePlaceholder: "ለምሳሌ፡ በእንተ ማርያም",
   fieldVersionLabel: "የዓይነት ስም",
@@ -1010,6 +1039,12 @@ const am: Strings = {
   audioStashSizeLabel: (sizeMB) => `${sizeMB.toFixed(1)} MB / 1000 MB`,
   confirmRemoveAudioStash: (repo) => `${repo} ከድምፅ ማከማቻ ዝርዝር ይወገድ?\n\nበዚያ ሪፖዚቶሪ ውስጥ ያሉ የቆዩ ድምፆች መጫወታቸውን ይቀጥላሉ፤ አዳዲስ ድምፆች ብቻ ወደዚያ አይሰቀሉም።`,
   publishToGitHub: "አትም",
+  saveDraftBtn: "ረቂቅ አስቀምጥ",
+  publishingInSeconds: (sec) => `በ${sec} ሰከንድ ውስጥ ይታተማል…`,
+  deleteThisVersion: "ይህን ቅጂ ብቻ ሰርዝ",
+  confirmDeleteVersion: (label, title) =>
+    `ከ"${title}" ውስጥ "${label}" ብቻ ይሰረዝ? ሌሎች ቅጂዎች እንደተጠበቁ ይቆያሉ።`,
+  addToPlaylistsOptional: "ወደ ዝርዝር ጨምር (አማራጭ)",
   publishing: "በማተም ላይ…",
   publishStageChecking: "አዳዲስ ለውጦችን በማረጋገጥ ላይ…",
   publishStageLoadingFfmpeg: "ድምፅ በማዘጋጀት ላይ…",

@@ -9,6 +9,8 @@ export interface SyncedLyricCue {
   time: number;
   /** 0-based index into flattened lines [refrain..., ...verses.flat()], or -1 for instrumental pause */
   lineIndex: number;
+  /** Optional 0-based word index within the line (for word-by-word tap sync) */
+  wordIndex?: number;
 }
 
 export interface MuzmurVersion {
@@ -63,6 +65,7 @@ export type CategoryFilter =
   | "downloaded"
   | "has-translation";
 export type ThemeMode = "auto" | "light" | "dark";
+export type AmharicFont = "default" | "balderasu" | "nokia" | "mulat" | "chiret";
 export type Language = "en" | "am";
 export type RepeatMode = "off" | "all" | "one";
 export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5;
@@ -114,6 +117,8 @@ export interface MuzmurDraft {
   mergedFromIds?: string[];
   title: string;
   versions: DraftVersion[];
+  /** Optional user playlists to add this muzmur to upon publishing */
+  targetPlaylistIds?: string[];
   createdAt: number;
   updatedAt: number;
 }

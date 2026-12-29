@@ -4,7 +4,7 @@ import { haptic } from "../utils/haptics";
 const DRAG_DEADZONE_PX = 8;
 const DISMISS_DISTANCE_PX = 84;
 const FLICK_VELOCITY = 0.45; // px/ms
-const DISMISS_DURATION_MS = 200;
+const DISMISS_DURATION_MS = 240;
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -241,10 +241,20 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
     dismissing ? "is-sheet-dismissing" : ""
   }`.trim();
 
+  const dragProgress = Math.min(1, Math.max(0, offsetY / 320));
+
   const sheetStyle = dismissing
-    ? { transform: "translate3d(0, 100%, 0)" }
+    ? { transform: "translate3d(0, 100%, 0) scale(0.92)", opacity: 0 }
     : offsetY > 0
-    ? { transform: `translate3d(0, ${offsetY}px, 0)` }
+    ? {
+        transform: `translate3d(0, ${offsetY}px, 0) scale(${(1 - dragProgress * 0.07).toFixed(4)})`,
+      }
+    : undefined;
+
+  const backdropStyle = dismissing
+    ? { opacity: 0 }
+    : offsetY > 0
+    ? { opacity: Math.max(0.15, 1 - dragProgress * 0.85) }
     : undefined;
 
   const onClickCapture = (e: MouseEvent) => {
@@ -255,10 +265,26 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
     }
   };
 
+  const triggerDismissAnimated = () => {
+    if (dismissing) return;
+    haptic("light");
+    setDragging(false);
+    setDismissing(true);
+    if (dismissTimerRef.current !== null) {
+      window.clearTimeout(dismissTimerRef.current);
+    }
+    dismissTimerRef.current = window.setTimeout(() => {
+      dismissTimerRef.current = null;
+      onCloseRef.current();
+    }, DISMISS_DURATION_MS);
+  };
+
   return {
     sheetRef,
     sheetClassName,
     sheetStyle,
+    backdropStyle,
     onClickCapture,
+    dismiss: triggerDismissAnimated,
   };
 }

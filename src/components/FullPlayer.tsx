@@ -37,6 +37,7 @@ interface FullPlayerProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenLyrics: (muzmurId: string, versionId: string) => void;
+  embedded?: boolean;
 }
 
 export function FullPlayer({
@@ -45,6 +46,7 @@ export function FullPlayer({
   isOpen,
   onClose,
   onOpenLyrics,
+  embedded = false,
 }: FullPlayerProps) {
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,7 +78,7 @@ export function FullPlayer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, menuOpen, onClose]);
 
-  if (!isOpen || !player.currentTrack) return null;
+  if ((!embedded && !isOpen) || !player.currentTrack) return null;
 
   const {
     currentTrack,
@@ -156,30 +158,16 @@ export function FullPlayer({
     },
   ];
 
-  return (
-    <div
-      class="player-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t.nowPlaying}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={sheetSwipe.sheetRef}
-        class={`full-player-sheet ${sheetSwipe.sheetClassName}`}
-        style={sheetSwipe.sheetStyle}
-        onClickCapture={sheetSwipe.onClickCapture}
-      >
-        <div class="sheet-grabber" aria-hidden="true" />
-        <div class="full-player-header">
-          <button
-            type="button"
-            class="sheet-icon-btn"
-            onClick={onClose}
-            aria-label={t.closePlayer}
-          >
+  const innerContent = (
+    <>
+      <div class="sheet-grabber" aria-hidden="true" />
+      <div class="full-player-header">
+        <button
+          type="button"
+          class="sheet-icon-btn"
+          onClick={embedded ? onClose : sheetSwipe.dismiss}
+          aria-label={t.closePlayer}
+        >
             <svg
               width="24"
               height="24"
@@ -447,16 +435,40 @@ export function FullPlayer({
             {Math.round(effectiveVolume * 100)}%
           </span>
         </div>
-      </div>
 
       <ActionSheet
         isOpen={menuOpen}
-        title={t.moreActions}
         subtitle={currentTrack.title}
         closeLabel={t.cancel}
         onClose={() => setMenuOpen(false)}
         items={moreItems}
       />
+    </>
+  );
+
+  if (embedded) {
+    return innerContent;
+  }
+
+  return (
+    <div
+      class="player-backdrop full-player-backdrop"
+      style={sheetSwipe.backdropStyle}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.nowPlaying}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) sheetSwipe.dismiss();
+      }}
+    >
+      <div
+        ref={sheetSwipe.sheetRef}
+        class={`full-player-sheet ${sheetSwipe.sheetClassName}`}
+        style={sheetSwipe.sheetStyle}
+        onClickCapture={sheetSwipe.onClickCapture}
+      >
+        {innerContent}
+      </div>
     </div>
   );
 }

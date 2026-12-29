@@ -93,7 +93,11 @@ export function serializeDraftVersionToTxt(
     }
     lines.push(SYNC_MARKER);
     for (const cue of syncedCues) {
-      lines.push(`${formatSyncTimestamp(cue.time)} ${cue.lineIndex}`);
+      const target =
+        cue.wordIndex !== undefined
+          ? `${cue.lineIndex}:${cue.wordIndex}`
+          : `${cue.lineIndex}`;
+      lines.push(`${formatSyncTimestamp(cue.time)} ${target}`);
     }
   }
 

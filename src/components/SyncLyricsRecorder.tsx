@@ -6,6 +6,7 @@ import {
   flattenLyricLines,
   formatShortCueTime,
   normalizeSyncedLyrics,
+  splitLyricWords,
 } from "../utils/syncedLyrics";
 import { formatTime } from "./MiniPlayer";
 
@@ -38,8 +39,14 @@ export function SyncLyricsRecorder({
     () => normalizeSyncedLyrics(initialCues) ?? []
   );
   // Stack of recently stamped cues for Undo
-  const [history, setHistory] = useState<{ cue: SyncedLyricCue; prevPointer: number }[]>([]);
+  const [history, setHistory] = useState<
+    { cue: SyncedLyricCue; prevPointer: number; prevWordPointer: number }[]
+  >([]);
   const [pointer, setPointer] = useState<number>(0);
+  const [wordPointer, setWordPointer] = useState<number>(0);
+  const [syncMode, setSyncMode] = useState<"line" | "word">(() =>
+    (initialCues ?? []).some((c) => c.wordIndex !== undefined) ? "word" : "line"
+  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -149,26 +156,46 @@ export function SyncLyricsRecorder({
   }, []);
 
   const stampCue = useCallback(
-    (lineIndex: number, advancePointer: boolean) => {
+    (lineIndex: number, advancePointer: boolean, wordIndex?: number) => {
       const rawTime = audioRef.current ? audioRef.current.currentTime : currentTime;
       const time = Math.round(Math.max(0, rawTime) * 100) / 100;
-      const newCue: SyncedLyricCue = { time, lineIndex };
+      const newCue: SyncedLyricCue =
+        wordIndex !== undefined ? { time, lineIndex, wordIndex } : { time, lineIndex };
 
       setCues((prev) => {
-        // Avoid duplicate cue at virtually the same time for the same line
+        // Avoid duplicate cue at virtually the same time for the same line/word
         const filtered = prev.filter(
-          (c) => !(Math.abs(c.time - time) < 0.15 && c.lineIndex === lineIndex)
+          (c) =>
+            !(
+              Math.abs(c.time - time) < 0.12 &&
+              c.lineIndex === lineIndex &&
+              c.wordIndex === wordIndex
+            )
         );
         return [...filtered, newCue].sort((a, b) => a.time - b.time);
       });
 
-      setHistory((prev) => [...prev, { cue: newCue, prevPointer: pointer }]);
+      setHistory((prev) => [
+        ...prev,
+        { cue: newCue, prevPointer: pointer, prevWordPointer: wordPointer },
+      ]);
 
       if (advancePointer) {
-        setPointer((p) => Math.min(lines.length, p + 1));
+        if (wordIndex !== undefined) {
+          const words = splitLyricWords(lines[lineIndex]?.text ?? "");
+          if (wordIndex + 1 < words.length) {
+            setWordPointer(wordIndex + 1);
+          } else {
+            setPointer((p) => Math.min(lines.length, p + 1));
+            setWordPointer(0);
+          }
+        } else {
+          setPointer((p) => Math.min(lines.length, p + 1));
+          setWordPointer(0);
+        }
       }
     },
-    [currentTime, lines.length, pointer]
+    [currentTime, lines, pointer, wordPointer]
   );
 
   const handleTapNext = useCallback(() => {
@@ -178,8 +205,12 @@ export function SyncLyricsRecorder({
     if (audio && audio.paused) {
       void audio.play().catch(() => {});
     }
-    stampCue(pointer, true);
-  }, [pointer, lines.length, stampCue]);
+    if (syncMode === "word") {
+      stampCue(pointer, true, wordPointer);
+    } else {
+      stampCue(pointer, true);
+    }
+  }, [pointer, wordPointer, syncMode, lines.length, stampCue]);
 
   const handleUndo = useCallback(() => {
     setHistory((prev) => {
@@ -187,17 +218,30 @@ export function SyncLyricsRecorder({
       const last = prev[prev.length - 1];
       setCues((curr) =>
         curr.filter(
-          (c) => !(c.time === last.cue.time && c.lineIndex === last.cue.lineIndex)
+          (c) =>
+            !(
+              c.time === last.cue.time &&
+              c.lineIndex === last.cue.lineIndex &&
+              c.wordIndex === last.cue.wordIndex
+            )
         )
       );
       setPointer(last.prevPointer);
+      setWordPointer(last.prevWordPointer);
       return prev.slice(0, -1);
     });
   }, []);
 
   const handleRemoveCue = useCallback((target: SyncedLyricCue) => {
     setCues((prev) =>
-      prev.filter((c) => !(c.time === target.time && c.lineIndex === target.lineIndex))
+      prev.filter(
+        (c) =>
+          !(
+            c.time === target.time &&
+            c.lineIndex === target.lineIndex &&
+            c.wordIndex === target.wordIndex
+          )
+      )
     );
   }, []);
 
@@ -207,6 +251,7 @@ export function SyncLyricsRecorder({
     setCues([]);
     setHistory([]);
     setPointer(0);
+    setWordPointer(0);
   };
 
   // Spacebar stamps next line on desktop while playing
@@ -312,6 +357,17 @@ export function SyncLyricsRecorder({
           >
             {SPEEDS[speedIdx]}×
           </button>
+          <button
+            type="button"
+            class={`sync-ctrl-btn ${syncMode === "word" ? "active" : ""}`}
+            onClick={() => {
+              setSyncMode((m) => (m === "line" ? "word" : "line"));
+              setWordPointer(0);
+            }}
+            title="Switch between Line and Word tap-to-sync"
+          >
+            {syncMode === "word" ? "Word" : "Line"}
+          </button>
           <span class="sync-time-readout">
             {formatTime(currentTime)} / {formatTime(duration)}
           </span>
@@ -367,11 +423,39 @@ export function SyncLyricsRecorder({
                 class={`sync-line-row ${isPointer ? "is-pointer" : ""} ${
                   isCurrentlyPlaying ? "is-playing" : ""
                 } ${lineCues.length > 0 ? "has-cues" : ""}`}
-                onClick={() => setPointer(item.lineIndex)}
+                onClick={() => {
+                  setPointer(item.lineIndex);
+                  setWordPointer(0);
+                }}
               >
                 <span class="sync-line-num">{item.lineIndex + 1}</span>
                 <div class="sync-line-content">
-                  <div class="sync-line-text">{item.text}</div>
+                  <div class="sync-line-text">
+                    {syncMode === "word"
+                      ? splitLyricWords(item.text).map((word, wi) => {
+                          const isWordTarget =
+                            isPointer && wordPointer === wi;
+                          const isWordStamped = lineCues.some(
+                            (c) => c.wordIndex === wi
+                          );
+                          return (
+                            <span
+                              key={wi}
+                              class={`sync-word-token ${isWordTarget ? "is-target" : ""} ${
+                                isWordStamped ? "is-stamped" : ""
+                              }`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPointer(item.lineIndex);
+                                setWordPointer(wi);
+                              }}
+                            >
+                              {word}{" "}
+                            </span>
+                          );
+                        })
+                      : item.text}
+                  </div>
                   {lineCues.length > 0 && (
                     <div class="sync-cue-chips">
                       {lineCues.map((c, ci) => (
@@ -384,7 +468,9 @@ export function SyncLyricsRecorder({
                               seekTo(Math.max(0, c.time - 0.5));
                             }}
                           >
-                            {formatShortCueTime(c.time)}
+                            {c.wordIndex !== undefined
+                              ? `w${c.wordIndex + 1} · ${formatShortCueTime(c.time)}`
+                              : formatShortCueTime(c.time)}
                           </button>
                           <button
                             type="button"
@@ -479,11 +565,17 @@ export function SyncLyricsRecorder({
         >
           <span class="sync-tap-main-label">
             {nextLineObj
-              ? `${t.syncTapNext} (#${nextLineObj.lineIndex + 1})`
+              ? syncMode === "word"
+                ? `Tap next word (#${nextLineObj.lineIndex + 1} · w${wordPointer + 1})`
+                : `${t.syncTapNext} (#${nextLineObj.lineIndex + 1})`
               : t.syncAllDone}
           </span>
           {nextLineObj && (
-            <span class="sync-tap-main-preview">{nextLineObj.text}</span>
+            <span class="sync-tap-main-preview">
+              {syncMode === "word"
+                ? splitLyricWords(nextLineObj.text)[wordPointer] ?? nextLineObj.text
+                : nextLineObj.text}
+            </span>
           )}
         </button>
       </div>

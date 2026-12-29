@@ -135,7 +135,7 @@ export function MiniPlayer({ t, player, onExpand }: MiniPlayerProps) {
     if (g.axis === "x") {
       setOffset({ x: dx, y: 0 });
     } else if (g.axis === "y") {
-      const clampedY = dy < 0 ? Math.max(-56, dy * 0.65) : dy;
+      const clampedY = dy < 0 ? Math.max(-120, dy * 0.78) : dy;
       setOffset({ x: 0, y: clampedY });
     }
   };
@@ -217,7 +217,12 @@ export function MiniPlayer({ t, player, onExpand }: MiniPlayerProps) {
     cardTransform = "translate3d(0, 120%, 0)";
     cardOpacity = 0;
   } else if (offset.x !== 0 || offset.y !== 0) {
-    cardTransform = `translate3d(${offset.x}px, ${offset.y}px, 0)`;
+    if (offset.y < 0 && offset.x === 0) {
+      const upScale = 1 + Math.min(0.04, (-offset.y / 120) * 0.04);
+      cardTransform = `translate3d(0, ${offset.y}px, 0) scale(${upScale.toFixed(4)})`;
+    } else {
+      cardTransform = `translate3d(${offset.x}px, ${offset.y}px, 0)`;
+    }
     if (offset.x !== 0 || offset.y > 0) {
       const fadeRatio =
         offset.x !== 0 ? Math.abs(offset.x) / 180 : offset.y / 110;

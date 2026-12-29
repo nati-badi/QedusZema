@@ -3,7 +3,7 @@ import type { Muzmur, MuzmurVersion } from "../types";
 import type { Strings } from "../i18n";
 import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
-import { findActiveCueIndex } from "../utils/syncedLyrics";
+import { findActiveCueIndex, splitLyricWords } from "../utils/syncedLyrics";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 
@@ -25,6 +25,7 @@ interface LyricsViewProps {
   onOpenAddToPlaylist: (muzmur: Muzmur, version: MuzmurVersion) => void;
   downloads?: DownloadsState;
   onEdit?: () => void;
+  onDeleteVersion?: (versionId: string) => void;
   onDelete?: () => Promise<void>;
   deleting?: boolean;
   deleteError?: string | null;
@@ -52,6 +53,24 @@ function renderLineWithRepeats(line: string) {
   });
 }
 
+function renderLineWithWordSync(line: string, activeWordIndex: number) {
+  const words = splitLyricWords(line);
+  return words.map((word, wi) => {
+    const isRepeat = /^\/\s*\d+\s*\/$/.test(word);
+    const cls = isRepeat
+      ? "repeat-mark"
+      : wi <= activeWordIndex
+      ? "lyric-char-sung"
+      : "lyric-char-upcoming";
+    return (
+      <span key={wi} class={cls}>
+        {word}
+        {wi < words.length - 1 ? " " : ""}
+      </span>
+    );
+  });
+}
+
 export function LyricsView({
   t,
   muzmur,
@@ -70,6 +89,7 @@ export function LyricsView({
   onOpenAddToPlaylist,
   downloads,
   onEdit,
+  onDeleteVersion,
   onDelete,
   deleting,
   deleteError,
@@ -222,8 +242,10 @@ export function LyricsView({
     return findActiveCueIndex(syncedCues, currentTime);
   }, [isSyncHighlightActive, syncedCues, currentTime]);
 
-  const activeLineIndex =
-    activeCueIndex >= 0 && syncedCues ? syncedCues[activeCueIndex].lineIndex : -1;
+  const activeCue =
+    activeCueIndex >= 0 && syncedCues ? syncedCues[activeCueIndex] : null;
+  const activeLineIndex = activeCue ? activeCue.lineIndex : -1;
+  const activeWordIndex = activeCue?.wordIndex;
 
   // Reset auto-scroll pause when switching version or song
   useEffect(() => {
@@ -291,8 +313,10 @@ export function LyricsView({
     const base = lineFirstCueTime.has(lineIndex) ? "sync-tappable " : "";
     if (activeLineIndex < 0) return `${base}sync-upcoming`;
     if (lineIndex === activeLineIndex) return `${base}sync-active`;
-    if (lineIndex < activeLineIndex) return `${base}sync-past`;
-    return `${base}sync-upcoming`;
+    const dist = Math.abs(lineIndex - activeLineIndex);
+    const proximity = dist === 1 ? "sync-near" : "sync-far";
+    if (lineIndex < activeLineIndex) return `${base}sync-past ${proximity}`;
+    return `${base}sync-upcoming ${proximity}`;
   };
 
   const dlItem = { id: activeVersion.id, audio: activeVersion.audio };
@@ -411,6 +435,27 @@ export function LyricsView({
   }
 
   const dangerItems: ActionSheetItem[] = [];
+  if (hasMultipleVersions && onDeleteVersion) {
+    dangerItems.push({
+      id: "delete-version",
+      label: t.deleteThisVersion,
+      disabled: deleting,
+      danger: true,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        const verLabel = activeVersion.label || activeVersion.title || muzmur.title;
+        if (window.confirm(t.confirmDeleteVersion(verLabel, muzmur.title))) {
+          onDeleteVersion(activeVersion.id);
+        }
+      },
+    });
+  }
   if (onDelete) {
     dangerItems.push({
       id: "delete",
@@ -594,7 +639,7 @@ export function LyricsView({
 
         <div role={hasMultipleVersions ? "tabpanel" : undefined}>
           <article
-            class={`lyrics-body ${isSyncHighlightActive ? "lyrics-synced-active" : ""}`}
+            class={`lyrics-body ${isSyncHighlightActive ? "lyrics-synced-active" : ""} ${isSyncHighlightActive && autoScrollPaused ? "lyrics-sync-browsing" : ""}`}
             style={{ fontSize: `${fontSize}px` }}
           >
             {hasMultipleVersions &&
@@ -618,7 +663,11 @@ export function LyricsView({
                       class={`lyric-line ${getLineSyncClass(flatIndex)}`}
                       onClick={canSeek ? () => handleTapSyncedLine(flatIndex) : undefined}
                     >
-                      {renderLineWithRepeats(line)}
+                      {isSyncHighlightActive &&
+                      activeLineIndex === flatIndex &&
+                      activeWordIndex !== undefined
+                        ? renderLineWithWordSync(line, activeWordIndex)
+                        : renderLineWithRepeats(line)}
                     </p>
                   );
                 })}
@@ -646,7 +695,11 @@ export function LyricsView({
                           class={`lyric-line ${getLineSyncClass(flatIndex)}`}
                           onClick={canSeek ? () => handleTapSyncedLine(flatIndex) : undefined}
                         >
-                          {renderLineWithRepeats(line)}
+                          {isSyncHighlightActive &&
+                          activeLineIndex === flatIndex &&
+                          activeWordIndex !== undefined
+                            ? renderLineWithWordSync(line, activeWordIndex)
+                            : renderLineWithRepeats(line)}
                         </p>
                       );
                     })}
