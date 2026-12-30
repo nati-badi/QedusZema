@@ -8,6 +8,7 @@ import { AlphaIndexRail, getAlphaGroupKey } from "./AlphaIndexRail";
 import { PlaylistCover } from "./PlaylistCover";
 import { useBackButton } from "../hooks/useBackButton";
 import { confirmAction } from "./ConfirmDialog";
+import { getSuggestedFeastPlaylist } from "../utils/ethiopianCalendar";
 
 interface PlaylistsViewProps {
   t: Strings;
@@ -106,6 +107,11 @@ export function PlaylistsView({
 
   const visibleTopLevel =
     playlistTab === "builtin" ? builtInTopLevel : userTopLevel;
+
+  const feastSuggestion = useMemo(
+    () => getSuggestedFeastPlaylist(playlists),
+    [playlists]
+  );
 
   const handleCreate = (e: Event) => {
     e.preventDefault();
@@ -665,6 +671,37 @@ export function PlaylistsView({
           {t.playlistsTabMine} ({userTopLevel.length})
         </button>
       </div>
+
+      {playlistTab === "builtin" && feastSuggestion && (
+        <button
+          type="button"
+          class="feast-banner"
+          onClick={() => onSelectPlaylistId(feastSuggestion.playlist.id)}
+        >
+          <div class="feast-banner-meta">
+            <span class="feast-banner-date">
+              {feastSuggestion.ethDate.monthNameAm} {feastSuggestion.ethDate.day} ·{" "}
+              {feastSuggestion.ethDate.monthNameEn} {feastSuggestion.ethDate.day}
+            </span>
+            <span class="feast-banner-title">{feastSuggestion.labelAm}</span>
+            <span class="feast-banner-sub">{feastSuggestion.playlist.name}</span>
+          </div>
+          <svg
+            class="row-chevron"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
+      )}
 
       {visibleTopLevel.length === 0 ? (
         <div class="empty-state">

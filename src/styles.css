@@ -6294,5 +6294,54 @@ textarea:focus-visible,
   gap: 10px;
 }
 
+/* Today's Ethiopian Feast banner */
+.feast-banner {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--sky-fill) 32%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 14%, var(--surface)),
+    var(--surface)
+  );
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feast-banner-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.feast-banner-date {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--sky-text);
+  letter-spacing: 0.02em;
+}
+
+.feast-banner-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.feast-banner-sub {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 
 
