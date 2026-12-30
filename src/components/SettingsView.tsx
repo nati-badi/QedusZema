@@ -1,12 +1,14 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { AmharicFont, Language, ThemeMode } from "../types";
 import type { Strings } from "../i18n";
 import { TextSizeControl } from "./TextSizeControl";
 import type { AdminState } from "../hooks/useAdmin";
 import type { DownloadsState } from "../hooks/useDownloads";
+import type { ImportBackupResult, UserBackupPayload } from "../hooks/useUserData";
 import { DEFAULT_GITHUB_REPO } from "../utils/githubPublish";
 import { formatBytes } from "../utils/db";
 import { TopBar } from "./TopBar";
+import { confirmAction } from "./ConfirmDialog";
 
 export type SettingsSectionId =
   | "appearance"
@@ -29,6 +31,8 @@ interface SettingsViewProps {
   downloads: DownloadsState;
   isOnline: boolean;
   admin: AdminState;
+  onExportBackup: () => UserBackupPayload;
+  onImportBackup: (raw: unknown) => Promise<ImportBackupResult>;
 }
 
 
@@ -47,7 +51,67 @@ export function SettingsView({
   downloads,
   isOnline,
   admin,
+  onExportBackup,
+  onImportBackup,
 }: SettingsViewProps) {
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleExportBackup = () => {
+    const payload = onExportBackup();
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const date = new Date().toISOString().slice(0, 10);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `qedus-zema-backup-${date}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setBackupNotice({
+      kind: "ok",
+      text:
+        language === "am"
+          ? `${payload.favorites.length} ተወዳጆች እና ${payload.playlists.length} ዝርዝሮች ተቀምጠዋል።`
+          : `Exported ${payload.favorites.length} favorites and ${payload.playlists.length} playlists.`,
+    });
+  };
+
+  const handleImportBackupFile = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await onImportBackup(parsed);
+      if (res.ok) {
+        setBackupNotice({
+          kind: "ok",
+          text:
+            language === "am"
+              ? `${res.favoritesAdded} ተወዳጆች እና ${res.playlistsAdded} ዝርዝሮች ተጨምረዋል።`
+              : `Imported ${res.favoritesAdded} new favorites and ${res.playlistsAdded} playlists.`,
+        });
+      } else {
+        setBackupNotice({ kind: "error", text: res.error });
+      }
+    } catch {
+      setBackupNotice({
+        kind: "error",
+        text:
+          language === "am"
+            ? "የፋይሉ ቅርጸት ትክክል አይደለም።"
+            : "Could not read backup file. Please choose a valid JSON backup.",
+      });
+    }
+  };
   // Admin unlock form state
   const [tokenInput, setTokenInput] = useState("");
   const [repoInput, setRepoInput] = useState(DEFAULT_GITHUB_REPO);
@@ -84,7 +148,7 @@ export function SettingsView({
   };
 
   const handleRemoveAdmin = async () => {
-    if (!window.confirm(t.confirmRemoveAdminKey)) return;
+    if (!(await confirmAction({ message: t.confirmRemoveAdminKey, confirmLabel: t.delete, danger: true }))) return;
     await admin.removeAdminKey();
     setAdminError(null);
   };
@@ -123,7 +187,7 @@ export function SettingsView({
   };
 
   const handleRemoveStash = async (repoSlug: string) => {
-    if (!window.confirm(t.confirmRemoveAudioStash(repoSlug))) return;
+    if (!(await confirmAction({ message: t.confirmRemoveAudioStash(repoSlug), confirmLabel: t.delete, danger: true }))) return;
     setStashError(null);
     setStashBusy(true);
     try {
@@ -135,7 +199,7 @@ export function SettingsView({
   };
 
   const handleDeleteAllDownloads = async () => {
-    if (!window.confirm(t.confirmDeleteAllDownloads)) return;
+    if (!(await confirmAction({ message: t.confirmDeleteAllDownloads, confirmLabel: t.delete, danger: true }))) return;
     await downloads.deleteAllDownloads();
   };
 
@@ -746,6 +810,51 @@ export function SettingsView({
           </li>
         ))}
       </ul>
+
+      <section class="settings-card backup-card" aria-label="Backup and restore">
+        <div class="backup-card-head">
+          <h3 class="backup-card-title">
+            {language === "am" ? "ምትኬ እና መመለሻ" : "Backup & Restore"}
+          </h3>
+          <p class="backup-card-sub">
+            {language === "am"
+              ? "ተወዳጆችዎን እና ዝርዝሮችዎን በፋይል ያስቀምጡ ወይም ወደ ሌላ ስልክ ይመልሱ።"
+              : "Save your favorites and custom playlists to a file, or restore them on another phone."}
+          </p>
+        </div>
+        <div class="backup-card-actions">
+          <button
+            type="button"
+            class="secondary-btn compact"
+            onClick={handleExportBackup}
+          >
+            {language === "am" ? "ምትኬ አውርድ" : "Export JSON"}
+          </button>
+          <button
+            type="button"
+            class="secondary-btn compact"
+            onClick={() => backupFileInputRef.current?.click()}
+          >
+            {language === "am" ? "ምትኬ መልስ" : "Import JSON"}
+          </button>
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept="application/json,.json"
+            style={{ display: "none" }}
+            onChange={(e) => void handleImportBackupFile(e)}
+          />
+        </div>
+        {backupNotice && (
+          <p
+            class={`backup-notice ${backupNotice.kind === "error" ? "error" : "ok"}`}
+            role="status"
+            aria-live="polite"
+          >
+            {backupNotice.text}
+          </p>
+        )}
+      </section>
     </main>
   );
 }

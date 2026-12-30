@@ -6,8 +6,31 @@ import type {
 } from "../types";
 import type { Strings } from "../i18n";
 import { getVersions } from "../utils/muzmur";
-import { normalizeAmharicForSearch } from "../utils/amharic";
+import { findHighlightRanges, normalizeAmharicForSearch } from "../utils/amharic";
 import { ActionSheet } from "./ActionSheet";
+
+function renderHighlightedText(text: string, query: string) {
+  const ranges = findHighlightRanges(text, query);
+  if (ranges.length === 0) return text;
+  const parts: (string | preact.JSX.Element)[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const { start, end } = ranges[i];
+    if (start > cursor) {
+      parts.push(text.slice(cursor, start));
+    }
+    parts.push(
+      <mark key={i} class="search-highlight">
+        {text.slice(start, end)}
+      </mark>
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    parts.push(text.slice(cursor));
+  }
+  return parts;
+}
 
 export interface MuzmurListItem {
   muzmur: Muzmur;
@@ -528,10 +551,14 @@ export function MuzmurList({
                                 }
                               >
                                 <div class="muzmur-row-main">
-                                  <span class="muzmur-title">{m.title}</span>
-                                  {showPreview && (
+                                  <span class="muzmur-title">
+                                    {searchQuery.trim()
+                                      ? renderHighlightedText(m.title, searchQuery)
+                                      : m.title}
+                                  </span>
+                                  {showPreview && previewLine && (
                                     <span class="muzmur-preview">
-                                      {previewLine}
+                                      {renderHighlightedText(previewLine, searchQuery)}
                                     </span>
                                   )}
                                 </div>

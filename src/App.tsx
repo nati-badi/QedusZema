@@ -17,8 +17,13 @@ import type {
 import { translations } from "./i18n";
 import {
   buildVersionSearchableText,
+  ethiopicToLatin,
+  findHighlightRanges,
+  isLatinQuery,
   normalizeAmharicForSearch,
+  normalizeLatinPhonetic,
   sortMuzmursAmharic,
+  toFuzzyLatinPhonetic,
 } from "./utils/amharic";
 import {
   findVersionById,
@@ -48,6 +53,7 @@ import { SettingsView, type SettingsSectionId } from "./components/SettingsView"
 import { AddView } from "./components/AddView";
 import { MuzmurEditor } from "./components/MuzmurEditor";
 import { MoveVersionSheet } from "./components/MoveVersionSheet";
+import { ConfirmDialogHost } from "./components/ConfirmDialog";
 import {
   AddToPlaylistSheet,
   type PlaylistSheetTarget,
@@ -227,6 +233,15 @@ export function App() {
     }
   }, [admin.ready, admin.isAdmin, activeTab, editingDraft, moveSheetState.open]);
 
+  // Drop stale local version moves once the live catalog no longer has their source/target
+  useEffect(() => {
+    if (!draftsState.ready || rawMuzmurs.length === 0 || draftsState.localMoves.length === 0) {
+      return;
+    }
+    const validIds = new Set(rawMuzmurs.map((m) => m.id));
+    draftsState.pruneStaleMoves(validIds);
+  }, [draftsState.ready, rawMuzmurs, draftsState.localMoves.length, draftsState.pruneStaleMoves]);
+
   const muzmurs = useMemo(() => {
     const withMoves = applyLocalVersionMoves(rawMuzmurs, draftsState.localMoves);
     const withDrafts = admin.isAdmin
@@ -317,12 +332,17 @@ export function App() {
   }, [fontSize]);
 
   // Persist & apply reduce transparency setting
-  // Sync browser back/forward navigation with hash
+  // Sync external hash navigation (e.g. pasting a shared #/muzmur/... URL)
   useEffect(() => {
     const onHashChange = () => {
       const next = parseMuzmurHash(window.location.hash);
-      if (!next) pushedMuzmurHashRef.current = false;
-      setSelectedRoute(next);
+      setSelectedRoute((prev) => {
+        if (!prev && !next) return prev;
+        if (prev && next && prev.id === next.id && prev.versionId === next.versionId) {
+          return prev;
+        }
+        return next;
+      });
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -439,7 +459,6 @@ export function App() {
       setActiveTab("muzmurs");
       if (selectedRoute) {
         setSelectedRoute(null);
-        if (window.location.hash) window.location.hash = "";
       }
 
       showBanner(t.publishSuccessBanner(draft.title.trim()));
@@ -530,7 +549,6 @@ export function App() {
         }
 
         setSelectedRoute(null);
-        if (window.location.hash) window.location.hash = "";
         showBanner(t.deleteQueuedBanner(m.title));
       } catch (err) {
         setDeleteError(
@@ -604,23 +622,46 @@ export function App() {
     return list;
   }, [muzmurs, userData.favoriteIds]);
 
-  // Precompute normalized search strings per version once when catalog loads
+  // Precompute normalized search strings (Ethiopic + Latin phonetic) per version once when catalog loads
   const versionSearchIndex = useMemo(() => {
-    const map = new Map<string, { version: MuzmurVersion; haystack: string }[]>();
+    const map = new Map<
+      string,
+      {
+        version: MuzmurVersion;
+        haystack: string;
+        latinHaystack: string;
+        fuzzyLatinHaystack: string;
+      }[]
+    >();
     for (const m of muzmurs) {
       map.set(
         m.id,
-        getVersions(m).map((v) => ({
-          version: v,
-          haystack: buildVersionSearchableText(m.title, v),
-        }))
+        getVersions(m).map((v) => {
+          const haystack = buildVersionSearchableText(m.title, v);
+          const latinHaystack = ethiopicToLatin(haystack);
+          const fuzzyLatinHaystack = toFuzzyLatinPhonetic(latinHaystack);
+          return {
+            version: v,
+            haystack,
+            latinHaystack,
+            fuzzyLatinHaystack,
+          };
+        })
       );
     }
     return map;
   }, [muzmurs]);
 
   const filteredItems = useMemo<MuzmurListItem[]>(() => {
-    const normalizedQuery = normalizeAmharicForSearch(searchQuery);
+    const trimmedQuery = searchQuery.trim();
+    const latinMode = isLatinQuery(trimmedQuery);
+    const normalizedQuery = normalizeAmharicForSearch(trimmedQuery);
+    const latinQuery = latinMode ? normalizeLatinPhonetic(trimmedQuery) : "";
+    const fuzzyLatinQuery =
+      latinMode && latinQuery.length >= 3
+        ? toFuzzyLatinPhonetic(latinQuery)
+        : "";
+    const hasQuery = latinMode ? Boolean(latinQuery) : Boolean(normalizedQuery);
     const items: MuzmurListItem[] = [];
 
     for (const m of muzmurs) {
@@ -641,7 +682,7 @@ export function App() {
         }
       }
 
-      if (!normalizedQuery) {
+      if (!hasQuery) {
         if (lengthFilter !== "all") {
           const matchingVersion = versions.find(
             (v) => v.length === lengthFilter
@@ -658,7 +699,16 @@ export function App() {
       }
 
       const entries = versionSearchIndex.get(m.id) ?? [];
-      const matches = entries.filter((e) => e.haystack.includes(normalizedQuery));
+      const matches = entries.filter((e) => {
+        if (latinMode) {
+          if (e.latinHaystack.includes(latinQuery)) return true;
+          if (fuzzyLatinQuery && e.fuzzyLatinHaystack.includes(fuzzyLatinQuery)) {
+            return true;
+          }
+          return false;
+        }
+        return e.haystack.includes(normalizedQuery);
+      });
       if (matches.length === 0) continue;
 
       const best =
@@ -666,10 +716,21 @@ export function App() {
           ? matches.find((e) => e.version.length === lengthFilter)
           : null) ?? matches[0];
 
+      // Pick the first lyric/translation line that matches the query so users see context
+      const candidateLines = [
+        ...best.version.refrain,
+        ...best.version.verses.flat(),
+        ...(best.version.translation ?? []),
+      ];
+      const matchedLine =
+        candidateLines.find(
+          (line) => findHighlightRanges(line, trimmedQuery).length > 0
+        ) ?? best.version.refrain[0];
+
       items.push({
         muzmur: m,
         matchedVersionId: best.version.id,
-        previewLine: best.version.refrain[0],
+        previewLine: matchedLine,
       });
     }
 
@@ -694,17 +755,24 @@ export function App() {
     return null;
   }, [muzmurs, selectedRoute]);
 
-  const pushedMuzmurHashRef = useRef(false);
-
   const openMuzmur = (m: Muzmur, versionId?: string) => {
     const targetVersionId = versionId ?? null;
-    if (!selectedRoute) {
+    const wasOpen = Boolean(selectedRoute);
+    if (!wasOpen) {
       lyricsReturnScrollRef.current = window.scrollY;
     }
     setDeleteError(null);
     setSelectedRoute({ id: m.id, versionId: targetVersionId });
-    pushedMuzmurHashRef.current = true;
-    window.location.hash = buildMuzmurHash(m, targetVersionId);
+    if (wasOpen) {
+      // Switching to another song while LyricsView is already open replaces the
+      // URL in place so Back still takes the user one step back to the previous screen.
+      const nextHash = buildMuzmurHash(m, targetVersionId);
+      try {
+        window.history.replaceState(window.history.state, "", nextHash);
+      } catch {
+        // Ignore
+      }
+    }
     window.scrollTo({ top: 0 });
   };
 
@@ -820,6 +888,39 @@ export function App() {
     [allPlaylists, selectedPlaylistId]
   );
 
+  const selectedRouteUrl = useMemo(() => {
+    if (!selectedRoute) return undefined;
+    if (resolvedSelection) {
+      return buildMuzmurHash(resolvedSelection.muzmur, resolvedSelection.versionId);
+    }
+    return selectedRoute.versionId
+      ? `#/muzmur/${encodeURIComponent(selectedRoute.id)}/${encodeURIComponent(selectedRoute.versionId)}`
+      : `#/muzmur/${encodeURIComponent(selectedRoute.id)}`;
+  }, [selectedRoute, resolvedSelection]);
+
+  const closeMuzmur = useCallback(() => {
+    setSelectedRoute(null);
+  }, []);
+
+  // Clean up any leftover deep-link #/muzmur/... hash once LyricsView closes
+  useEffect(() => {
+    if (selectedRoute) return;
+    const timer = window.setTimeout(() => {
+      if (parseMuzmurHash(window.location.hash)) {
+        try {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            window.location.pathname + window.location.search
+          );
+        } catch {
+          // Ignore
+        }
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedRoute]);
+
   // Integrate sub-views with the system Back button / edge-swipe back
   useBackButton(
     activeTab === "playlists" && selectedPlaylistId !== null,
@@ -837,9 +938,10 @@ export function App() {
     "settings-section"
   );
   useBackButton(
-    Boolean(editingDraft && admin.isAdmin),
-    () => setEditingDraft(null),
-    "editor"
+    Boolean(selectedRoute),
+    closeMuzmur,
+    "lyrics",
+    selectedRouteUrl
   );
 
   const handleSelectVersion = (versionId: string) => {
@@ -848,29 +950,9 @@ export function App() {
     setSelectedRoute({ id: muzmur.id, versionId });
     const nextHash = buildMuzmurHash(muzmur, versionId);
     try {
-      window.history.replaceState(null, "", nextHash);
+      window.history.replaceState(window.history.state, "", nextHash);
     } catch {
-      window.location.hash = nextHash;
-    }
-  };
-
-  const closeMuzmur = () => {
-    setSelectedRoute(null);
-    if (window.location.hash) {
-      if (pushedMuzmurHashRef.current) {
-        pushedMuzmurHashRef.current = false;
-        window.history.back();
-      } else {
-        try {
-          window.history.replaceState(
-            window.history.state,
-            "",
-            window.location.pathname + window.location.search
-          );
-        } catch {
-          window.location.hash = "";
-        }
-      }
+      // Ignore
     }
   };
 
@@ -1120,6 +1202,7 @@ export function App() {
           initialVersionId={editingInitialVersionId}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
+          player={player}
           onSaveDraft={draftsState.saveDraft}
           onSaveAudioBlob={draftsState.saveDraftAudioBlob}
           onRemoveAudioBlob={draftsState.removeDraftAudioBlob}
@@ -1128,11 +1211,7 @@ export function App() {
           audioRepoSizeMB={admin.audioRepoSizeMB}
           audioRepoWarning={admin.audioRepoWarning}
           playlists={allPlaylists}
-          onClose={() => {
-            setEditingDraft(null);
-            setActiveTab("add");
-            if (selectedRoute) closeMuzmur();
-          }}
+          onClose={() => setEditingDraft(null)}
           onOpenMoveSheet={(opts) =>
             setMoveSheetState({
               open: true,
@@ -1280,6 +1359,8 @@ export function App() {
               downloads={downloads}
               isOnline={isOnline}
               admin={admin}
+              onExportBackup={userData.exportUserData}
+              onImportBackup={userData.importUserData}
             />
           ) : (
             <MuzmurList
@@ -1338,6 +1419,8 @@ export function App() {
         onClose={() => setMoveSheetState({ open: false })}
         onConfirmMove={handleConfirmMoveVersion}
       />
+
+      <ConfirmDialogHost t={t} />
     </div>
   );
 }

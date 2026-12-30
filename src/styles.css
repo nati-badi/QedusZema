@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Zemenay";
-  src: url("./assets/fonts/Zemenay-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Zemenay-Regular.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "Qal";
-  src: url("./assets/fonts/Qal-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Qal-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "Qal";
-  src: url("./assets/fonts/Qal-SemiBold.ttf") format("truetype");
+  src: url("./assets/fonts/Qal-SemiBold.woff2") format("woff2");
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 @font-face {
   font-family: "Niyala";
-  src: url("./assets/fonts/Niyala-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Niyala-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -32,7 +32,7 @@
 
 @font-face {
   font-family: "Balderasu";
-  src: url("./assets/fonts/Balderasu-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Balderasu-Regular.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -41,7 +41,7 @@
 
 @font-face {
   font-family: "NokiaAm";
-  src: url("./assets/fonts/Nokia-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Nokia-Regular.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -50,7 +50,7 @@
 
 @font-face {
   font-family: "Chiret";
-  src: url("./assets/fonts/Chiret-Regular.ttf") format("truetype");
+  src: url("./assets/fonts/Chiret-Regular.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -2880,26 +2880,34 @@ textarea {
   transform: translateX(20px);
 }
 
-/* Remove default blue/accent focus ring & tap border on interactive controls */
-button:focus,
-button:focus-visible,
-summary:focus,
-summary:focus-visible,
-a:focus,
-a:focus-visible,
-[role="button"]:focus,
-[role="button"]:focus-visible {
+/* Suppress focus ring on mouse/touch taps, but preserve clear keyboard :focus-visible rings */
+button:focus:not(:focus-visible),
+summary:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+.command-search-input:focus:not(:focus-visible),
+.search-input:focus:not(:focus-visible),
+.text-input:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
   outline: none;
 }
 
-.command-search-input:focus,
-.command-search-input:focus-visible,
-.search-input:focus,
-.search-input:focus-visible,
-.text-input:focus,
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--sky-fill);
+  outline-offset: 2px;
+}
+
 .text-input:focus-visible,
-textarea:focus,
-textarea:focus-visible {
+textarea:focus-visible,
+.search-input:focus-visible {
+  outline: 2px solid var(--sky-fill);
+  outline-offset: 1px;
+}
+
+.command-search-input:focus-visible {
   outline: none;
 }
 
@@ -5903,6 +5911,209 @@ textarea:focus-visible {
   text-overflow: ellipsis;
   padding: 2px 0;
   transition: font-size 0.16s ease;
+}
+
+.search-highlight {
+  background: transparent;
+  color: var(--sky-text);
+  font-weight: 700;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--sky-fill) 45%, transparent);
+}
+
+:root[data-theme="dark"] .search-highlight {
+  text-shadow:
+    0 0 10px color-mix(in srgb, var(--sky-fill) 65%, transparent),
+    0 0 22px color-mix(in srgb, var(--sky-fill) 32%, transparent);
+}
+
+/* Styled in-app confirmation dialog */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: confirm-fade-in 0.16s ease-out;
+}
+
+.confirm-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 22px 20px 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.confirm-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.confirm-message {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.confirm-actions button {
+  flex: 1;
+  min-height: 46px;
+}
+
+.danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: none;
+  background: var(--red-accent);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.danger-btn:active {
+  transform: scale(0.98);
+  opacity: 0.9;
+}
+
+@keyframes confirm-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ErrorBoundary recovery screen */
+.error-boundary-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.error-boundary-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+
+.error-boundary-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.error-boundary-desc {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.error-boundary-details {
+  text-align: left;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.error-boundary-details pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Settings Backup & Restore card */
+.backup-card {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.backup-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.backup-card-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.backup-card-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.backup-card-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.backup-card-actions button {
+  flex: 1;
+}
+
+.backup-notice {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.backup-notice.ok {
+  color: var(--sky-text);
+}
+
+.backup-notice.error {
+  color: var(--red-accent);
 }
 
 

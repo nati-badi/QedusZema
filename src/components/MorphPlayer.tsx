@@ -4,6 +4,7 @@ import type { PlayerState } from "../hooks/usePlayer";
 import { FullPlayer } from "./FullPlayer";
 import { formatTime } from "./MiniPlayer";
 import { haptic } from "../utils/haptics";
+import { useBackButton } from "../hooks/useBackButton";
 
 interface MorphPlayerProps {
   t: Strings;
@@ -67,6 +68,8 @@ export function MorphPlayer({
       setProgress(isOpen ? 1 : 0);
     }
   }, [isOpen, dragging]);
+
+  useBackButton(isOpen && Boolean(currentTrack), onClose, "full-player");
 
   useEffect(() => {
     setOffsetX(0);

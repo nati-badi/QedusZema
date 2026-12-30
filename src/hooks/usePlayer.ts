@@ -10,7 +10,7 @@ const DEFAULT_VOLUME = 0.6;
 const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5];
 
 function resolveAudioUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
+  if (/^(https?:\/\/|blob:)/i.test(url)) return url;
   return `${import.meta.env.BASE_URL}${url.replace(/^\/+/, "")}`;
 }
 
@@ -97,6 +97,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   }
 
   const [currentVersionId, setCurrentVersionId] = useState<string | null>(null);
+  const [standaloneTrack, setStandaloneTrack] = useState<PlayerTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -142,7 +143,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     [playableQueue, currentVersionId]
   );
 
-  const currentTrack = currentIndex >= 0 ? playableQueue[currentIndex] : null;
+  const currentTrack =
+    standaloneTrack ?? (currentIndex >= 0 ? playableQueue[currentIndex] : null);
 
   // Keep refs for event listeners and Media Session callbacks
   const repeatRef = useRef(repeatMode);
@@ -203,6 +205,10 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     const audio = audioRef.current;
     if (!audio) return;
 
+    const inQueue = queueRef.current.some(
+      (t) => t.versionId === track.versionId && t.audio.url === track.audio.url
+    );
+    setStandaloneTrack(inQueue && !track.audio.url.startsWith("blob:") ? null : track);
     setCurrentVersionId(track.versionId);
     setError(false);
     setIsLoading(true);
@@ -249,7 +255,11 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const playTrack = useCallback(
     (track: PlayerTrack) => {
       setCustomQueueVersionIds(null);
-      if (currentTrack && currentTrack.versionId === track.versionId) {
+      if (
+        currentTrack &&
+        currentTrack.versionId === track.versionId &&
+        currentTrack.audio.url === track.audio.url
+      ) {
         togglePlayPause();
       } else {
         loadAndPlay(track);
@@ -379,6 +389,7 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
       }
     }
     setCurrentVersionId(null);
+    setStandaloneTrack(null);
     setCustomQueueVersionIds(null);
     setIsPlaying(false);
     setIsLoading(false);

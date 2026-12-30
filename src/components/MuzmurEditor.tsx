@@ -17,12 +17,15 @@ import {
   type AutoFormatSummary,
 } from "../utils/autoFormat";
 import { formatBytes, resolveAudioAbsoluteUrl } from "../utils/db";
-import { defaultVersionLabel } from "../utils/muzmur";
+import { defaultVersionLabel, toPlayerTrack } from "../utils/muzmur";
 import { LyricsView } from "./LyricsView";
 import { ScanPhotoPanel, type ApplyTarget } from "./ScanPhotoPanel";
 import { SyncLyricsRecorder } from "./SyncLyricsRecorder";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { confirmAction } from "./ConfirmDialog";
+import type { PlayerState } from "../hooks/usePlayer";
+import { useBackButton } from "../hooks/useBackButton";
 
 interface MuzmurEditorProps {
   t: Strings;
@@ -30,6 +33,7 @@ interface MuzmurEditorProps {
   initialVersionId?: string | null;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
+  player: PlayerState;
   onSaveDraft: (draft: MuzmurDraft) => Promise<void>;
   onSaveAudioBlob: (
     draftId: string,
@@ -64,6 +68,7 @@ export function MuzmurEditor({
   initialVersionId,
   fontSize,
   onFontSizeChange,
+  player,
   onSaveDraft,
   onSaveAudioBlob,
   onRemoveAudioBlob,
@@ -170,10 +175,6 @@ export function MuzmurEditor({
   const recordTimerRef = useRef<number | null>(null);
 
   // Preview audio player state (so Play button inside LyricsView preview works!)
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const [previewPlayingVersionId, setPreviewPlayingVersionId] = useState<string | null>(null);
-  const [previewIsPlaying, setPreviewIsPlaying] = useState(false);
-  const [previewCurrentTime, setPreviewCurrentTime] = useState(0);
   const [previewFavorite, setPreviewFavorite] = useState(false);
   const [syncRecorderOpen, setSyncRecorderOpen] = useState(false);
 
@@ -238,9 +239,6 @@ export function MuzmurEditor({
         window.clearInterval(recordTimerRef.current);
       }
       mediaStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-      if (previewAudioRef.current) {
-        previewAudioRef.current.pause();
-      }
     };
   }, []);
 
@@ -382,7 +380,13 @@ export function MuzmurEditor({
     if (draft.versions.length <= 1) return;
     const target = draft.versions.find((v) => v.id === versionId);
     if (!target) return;
-    if (!window.confirm(t.confirmSplitVersion(target.label || defaultVersionLabel(0)))) {
+    if (
+      !(await confirmAction({
+        message: t.confirmSplitVersion(target.label || defaultVersionLabel(0)),
+        confirmLabel: t.save,
+        danger: false,
+      }))
+    ) {
       return;
     }
     const now = Date.now();
@@ -437,11 +441,17 @@ export function MuzmurEditor({
     setFormatFeedback(null);
   };
 
-  const handleRemoveVersion = (versionId: string) => {
+  const handleRemoveVersion = async (versionId: string) => {
     if (draft.versions.length <= 1) return;
     const target = draft.versions.find((v) => v.id === versionId);
     if (!target) return;
-    if (!window.confirm(t.confirmRemoveVersion(target.label || defaultVersionLabel(0)))) {
+    if (
+      !(await confirmAction({
+        message: t.confirmRemoveVersion(target.label || defaultVersionLabel(0)),
+        confirmLabel: t.delete,
+        danger: true,
+      }))
+    ) {
       return;
     }
     void onRemoveAudioBlob(draft.id, versionId);
@@ -698,57 +708,18 @@ export function MuzmurEditor({
     [draft, localAudioUrls]
   );
 
-  const handlePreviewPlay = (_m: Muzmur, version: MuzmurVersion) => {
-    if (!version.audio) return;
-    if (!previewAudioRef.current) {
-      previewAudioRef.current = new Audio();
-      previewAudioRef.current.addEventListener("ended", () => {
-        setPreviewIsPlaying(false);
-      });
-      previewAudioRef.current.addEventListener("pause", () => {
-        setPreviewIsPlaying(false);
-      });
-      previewAudioRef.current.addEventListener("play", () => {
-        setPreviewIsPlaying(true);
-      });
-      previewAudioRef.current.addEventListener("timeupdate", () => {
-        setPreviewCurrentTime(previewAudioRef.current?.currentTime ?? 0);
-      });
-    }
-    const audioEl = previewAudioRef.current;
-    const src = version.audio.url.startsWith("blob:")
-      ? version.audio.url
-      : resolveAudioAbsoluteUrl(version.audio.url);
-
-    if (previewPlayingVersionId === version.id && previewIsPlaying) {
-      audioEl.pause();
-      return;
-    }
-
-    if (audioEl.src !== src) {
-      audioEl.src = src;
-      setPreviewCurrentTime(0);
-    }
-    setPreviewPlayingVersionId(version.id);
-    void audioEl.play().catch(() => {
-      setPreviewIsPlaying(false);
-    });
+  const handlePreviewPlay = (m: Muzmur, version: MuzmurVersion) => {
+    const track = toPlayerTrack(m, version);
+    if (!track) return;
+    player.playTrack(track);
   };
 
-  const handlePreviewSeek = (time: number) => {
-    if (!previewAudioRef.current) return;
-    const clamped = Math.max(0, Math.min(previewAudioRef.current.duration || Infinity, time));
-    previewAudioRef.current.currentTime = clamped;
-    setPreviewCurrentTime(clamped);
-  };
-
-  // Stop preview audio when leaving preview
+  // Dismiss any temporary blob preview track when leaving Student Preview
   useEffect(() => {
-    if (!previewMode && previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      setPreviewIsPlaying(false);
+    if (!previewMode && player.currentTrack?.audio.url.startsWith("blob:")) {
+      player.dismiss();
     }
-  }, [previewMode]);
+  }, [previewMode, player]);
 
   const handleClose = async () => {
     if (publishing) return;
@@ -761,6 +732,13 @@ export function MuzmurEditor({
     }
     onClose();
   };
+
+  // Editor & sub-overlay back-button integration (LIFO: editor below sub-overlays)
+  useBackButton(true, () => void handleClose(), "editor");
+  useBackButton(previewMode, () => setPreviewMode(false), "editor-preview");
+  useBackButton(Boolean(fullscreenField), () => setFullscreenField(null), "editor-fullscreen");
+  useBackButton(showScanPanel, () => setShowScanPanel(false), "editor-scan");
+  useBackButton(showPastePanel, () => setShowPastePanel(false), "editor-paste");
 
   const cancelPublishCountdown = () => {
     if (publishCountdownTimerRef.current !== null) {
@@ -897,10 +875,10 @@ export function MuzmurEditor({
           onSelectVersion={(vid) => setActiveVersionId(vid)}
           fontSize={fontSize}
           onFontSizeChange={onFontSizeChange}
-          currentPlayingVersionId={previewPlayingVersionId}
-          isPlaying={previewIsPlaying}
-          currentTime={previewCurrentTime}
-          onSeekTo={handlePreviewSeek}
+          currentPlayingVersionId={player.currentTrack?.versionId ?? null}
+          isPlaying={player.isPlaying}
+          currentTime={player.currentTime}
+          onSeekTo={player.seekTo}
           onPlayVersion={handlePreviewPlay}
           isFavorite={previewFavorite}
           onToggleFavorite={() => setPreviewFavorite((f) => !f)}

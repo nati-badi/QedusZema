@@ -17,6 +17,16 @@ import { muzmurToDraft, muzmurVersionToDraftVersion } from "../utils/autoFormat"
 import { buildMuzmurBaseSnapshot } from "../utils/serializeMuzmur";
 
 const META_LOCAL_VERSION_MOVES = "localVersionMoves";
+const LOCAL_MOVE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function pruneExpiredMoves(
+  moves: LocalVersionMove[],
+  now = Date.now()
+): LocalVersionMove[] {
+  return moves.filter(
+    (m) => typeof m.createdAt === "number" && now - m.createdAt < LOCAL_MOVE_TTL_MS
+  );
+}
 
 export interface DraftsState {
   ready: boolean;
@@ -40,6 +50,7 @@ export interface DraftsState {
   ) => Promise<{ move: LocalVersionMove; draft: MuzmurDraft }>;
   undoVersionMove: (moveId: string) => Promise<void>;
   clearMovesForTarget: (targetMuzmurId: string) => Promise<void>;
+  pruneStaleMoves: (validMuzmurIds: Set<string>) => void;
 }
 
 export function useDrafts(): DraftsState {
@@ -57,13 +68,38 @@ export function useDrafts(): DraftsState {
       if (cancelled) return;
       savedDrafts.sort((a, b) => b.updatedAt - a.updatedAt);
       setDrafts(savedDrafts);
-      setLocalMoves(Array.isArray(savedMoves) ? savedMoves : []);
+      const rawMoves = Array.isArray(savedMoves) ? savedMoves : [];
+      const activeMoves = pruneExpiredMoves(rawMoves);
+      if (activeMoves.length !== rawMoves.length) {
+        void setMeta(META_LOCAL_VERSION_MOVES, activeMoves);
+      }
+      setLocalMoves(activeMoves);
       setReady(true);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Automatically remove moved-version records once their TTL expires
+  useEffect(() => {
+    if (localMoves.length === 0) return;
+    const now = Date.now();
+    const earliestExpiry = Math.min(
+      ...localMoves.map((m) => m.createdAt + LOCAL_MOVE_TTL_MS)
+    );
+    const delay = Math.max(0, earliestExpiry - now);
+    const timer = window.setTimeout(() => {
+      setLocalMoves((prev) => {
+        const next = pruneExpiredMoves(prev);
+        if (next.length !== prev.length) {
+          void setMeta(META_LOCAL_VERSION_MOVES, next);
+        }
+        return next;
+      });
+    }, delay + 50);
+    return () => window.clearTimeout(timer);
+  }, [localMoves]);
 
   const saveDraft = useCallback(async (draft: MuzmurDraft) => {
     const stamped: MuzmurDraft = {
@@ -220,6 +256,20 @@ export function useDrafts(): DraftsState {
     });
   }, []);
 
+  const pruneStaleMoves = useCallback((validMuzmurIds: Set<string>) => {
+    setLocalMoves((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter(
+        (m) =>
+          validMuzmurIds.has(m.sourceMuzmurId) &&
+          validMuzmurIds.has(m.targetMuzmurId)
+      );
+      if (next.length === prev.length) return prev;
+      void setMeta(META_LOCAL_VERSION_MOVES, next);
+      return next;
+    });
+  }, []);
+
   return {
     ready,
     drafts,
@@ -232,5 +282,6 @@ export function useDrafts(): DraftsState {
     moveMuzmurAsVersion,
     undoVersionMove,
     clearMovesForTarget,
+    pruneStaleMoves,
   };
 }

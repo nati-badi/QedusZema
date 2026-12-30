@@ -8,6 +8,7 @@ import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { TextSizeControl } from "./TextSizeControl";
 import { normalizeAmharicForSearch } from "../utils/amharic";
+import { confirmAction } from "./ConfirmDialog";
 
 interface LyricsViewProps {
   t: Strings;
@@ -455,9 +456,13 @@ export function LyricsView({
       onClick: () => {
         setMenuOpen(false);
         const verLabel = activeVersion.label || activeVersion.title || muzmur.title;
-        if (window.confirm(t.confirmDeleteVersion(verLabel, muzmur.title))) {
-          onDeleteVersion(activeVersion.id);
-        }
+        void confirmAction({
+          message: t.confirmDeleteVersion(verLabel, muzmur.title),
+          confirmLabel: t.delete,
+          danger: true,
+        }).then((ok) => {
+          if (ok) onDeleteVersion(activeVersion.id);
+        });
       },
     });
   }
@@ -478,9 +483,13 @@ export function LyricsView({
       ),
       onClick: () => {
         setMenuOpen(false);
-        if (window.confirm(t.confirmDeleteMuzmur(muzmur.title))) {
-          void onDelete();
-        }
+        void confirmAction({
+          message: t.confirmDeleteMuzmur(muzmur.title),
+          confirmLabel: t.delete,
+          danger: true,
+        }).then((ok) => {
+          if (ok) void onDelete();
+        });
       },
     });
   }

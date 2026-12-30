@@ -10,6 +10,8 @@ import {
 } from "../utils/syncedLyrics";
 import { formatTime } from "./MiniPlayer";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { useBackButton } from "../hooks/useBackButton";
+import { confirmAction } from "./ConfirmDialog";
 
 interface SyncLyricsRecorderProps {
   t: Strings;
@@ -102,6 +104,8 @@ export function SyncLyricsRecorder({
 
   const waveBars = useMemo(() => generateWaveform(title || audioUrl), [title, audioUrl]);
   const lineRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  useBackButton(true, onClose, "sync-recorder");
 
   // Lock body scroll while recorder overlay is open
   useEffect(() => {
@@ -329,9 +333,9 @@ export function SyncLyricsRecorder({
     );
   }, []);
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     if (cues.length === 0) return;
-    if (!window.confirm(t.confirmClearSync)) return;
+    if (!(await confirmAction({ message: t.confirmClearSync, confirmLabel: t.delete, danger: true }))) return;
     setCues([]);
     setHistory([]);
     setPointer(0);

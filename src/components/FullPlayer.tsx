@@ -4,7 +4,6 @@ import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
-import { useBackButton } from "../hooks/useBackButton";
 
 const WAVE_BAR_COUNT = 36;
 const VOLUME_STEPS = 10;
@@ -58,7 +57,6 @@ export function FullPlayer({
     isOpen && Boolean(player.currentTrack),
     onClose
   );
-  useBackButton(isOpen && Boolean(player.currentTrack), onClose, "full-player");
 
   useEffect(() => {
     if (!isOpen) return;

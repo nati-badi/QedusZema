@@ -8,6 +8,8 @@ import type {
 import type { Strings } from "../i18n";
 import { computeDraftVersionStats } from "../utils/autoFormat";
 import { ActionSheet } from "./ActionSheet";
+import { confirmAction } from "./ConfirmDialog";
+import { useBackButton } from "../hooks/useBackButton";
 
 interface AddViewProps {
   t: Strings;
@@ -83,6 +85,8 @@ export function AddView({
     setSelectMode(false);
     setSelectedIds(new Set());
   };
+
+  useBackButton(selectMode, exitSelectMode, "drafts-select");
 
   const allSelected = drafts.length > 0 && selectedIds.size === drafts.length;
 
@@ -244,12 +248,17 @@ export function AddView({
                 disabled={publishing || selectedDrafts.length === 0}
                 onClick={() => {
                   if (selectedDrafts.length === 0) return;
-                  if (window.confirm(t.confirmDiscardSelected(selectedDrafts.length))) {
+                  void confirmAction({
+                    message: t.confirmDiscardSelected(selectedDrafts.length),
+                    confirmLabel: t.delete,
+                    danger: true,
+                  }).then((ok) => {
+                    if (!ok) return;
                     for (const d of selectedDrafts) {
                       onDeleteDraft(d.id);
                     }
                     exitSelectMode();
-                  }
+                  });
                 }}
               >
                 {t.discardSelected(selectedDrafts.length)}
@@ -476,12 +485,17 @@ export function AddView({
                     const target = draftMenuTarget;
                     const name = target.title.trim() || t.untitledDraft;
                     setDraftMenuTarget(null);
-                    if (
-                      target.kind === "delete" ||
-                      window.confirm(t.confirmDeleteDraft(name))
-                    ) {
+                    if (target.kind === "delete") {
                       onDeleteDraft(target.id);
+                      return;
                     }
+                    void confirmAction({
+                      message: t.confirmDeleteDraft(name),
+                      confirmLabel: t.delete,
+                      danger: true,
+                    }).then((ok) => {
+                      if (ok) onDeleteDraft(target.id);
+                    });
                   },
                 },
               ]

@@ -6,6 +6,8 @@ import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { AlphaIndexRail, getAlphaGroupKey } from "./AlphaIndexRail";
 import { PlaylistCover } from "./PlaylistCover";
+import { useBackButton } from "../hooks/useBackButton";
+import { confirmAction } from "./ConfirmDialog";
 
 interface PlaylistsViewProps {
   t: Strings;
@@ -50,6 +52,16 @@ export function PlaylistsView({
   const [reorderMode, setReorderMode] = useState(false);
   const [detailMenuOpen, setDetailMenuOpen] = useState(false);
   const [rowMenuEntry, setRowMenuEntry] = useState<ResolvedPlaylistEntry | null>(null);
+
+  useBackButton(reorderMode, () => setReorderMode(false), "playlist-reorder");
+  useBackButton(
+    Boolean(renamingId),
+    () => {
+      setRenamingId(null);
+      setRenameValue("");
+    },
+    "playlist-rename"
+  );
 
   // Pointer-based drag & reorder state (works on mobile touch & desktop mouse)
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -112,8 +124,8 @@ export function PlaylistsView({
     setRenameValue("");
   };
 
-  const handleDelete = (pl: Playlist) => {
-    if (window.confirm(t.confirmDeletePlaylist(pl.name))) {
+  const handleDelete = async (pl: Playlist) => {
+    if (await confirmAction({ message: t.confirmDeletePlaylist(pl.name), confirmLabel: t.delete, danger: true })) {
       onDeletePlaylist(pl.id);
       if (selectedPlaylistId === pl.id) onSelectPlaylistId(null);
     }
@@ -239,8 +251,16 @@ export function PlaylistsView({
           showBack={true}
           title={selectedPlaylist.name}
           onBack={() => {
+            if (reorderMode) {
+              setReorderMode(false);
+              return;
+            }
+            if (renamingId) {
+              setRenamingId(null);
+              setRenameValue("");
+              return;
+            }
             onSelectPlaylistId(selectedPlaylist.parentId ?? null);
-            setReorderMode(false);
           }}
           rightActions={
             selectedPlaylist.builtIn ? undefined : reorderMode ? (

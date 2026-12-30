@@ -14,8 +14,13 @@ export default defineConfig({
       injectRegister: "auto",
       includeManifestIcons: false,
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff,woff2,ttf}"],
-        globIgnores: ["**/audio/**"],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff,woff2}"],
+        globIgnores: [
+          "**/audio/**",
+          "**/Balderasu-Regular*.woff2",
+          "**/Nokia-Regular*.woff2",
+          "**/Chiret-Regular*.woff2",
+        ],
       },
       manifest: {
         name: "ቅዱስ ዜማ",

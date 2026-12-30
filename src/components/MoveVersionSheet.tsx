@@ -254,8 +254,6 @@ export function MoveVersionSheet({
             </div>
           )}
 
-          <p class="move-preserve-note">{t.movePreserveNote}</p>
-
           <div class="move-sheet-actions">
             <button
               type="button"

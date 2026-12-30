@@ -18,6 +18,17 @@ function generatePlaylistId(): string {
   return `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export interface UserBackupPayload {
+  version: 1;
+  exportedAt: string;
+  favorites: string[];
+  playlists: Playlist[];
+}
+
+export type ImportBackupResult =
+  | { ok: true; favoritesAdded: number; playlistsAdded: number }
+  | { ok: false; error: string };
+
 export interface UserDataState {
   ready: boolean;
   favoriteIds: string[];
@@ -35,6 +46,8 @@ export interface UserDataState {
     toFavoriteId: string,
     toPlaylistId: string
   ) => void;
+  exportUserData: () => UserBackupPayload;
+  importUserData: (raw: unknown) => Promise<ImportBackupResult>;
   profileName: string;
   setProfileName: (name: string) => void;
   tourCompleted: boolean;
@@ -255,6 +268,86 @@ export function useUserData(): UserDataState {
     []
   );
 
+  const exportUserData = useCallback((): UserBackupPayload => {
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      favorites: [...favoriteIds],
+      playlists: playlists.map((pl) => ({ ...pl, muzmurIds: [...pl.muzmurIds] })),
+    };
+  }, [favoriteIds, playlists]);
+
+  const importUserData = useCallback(
+    async (raw: unknown): Promise<ImportBackupResult> => {
+      if (!raw || typeof raw !== "object") {
+        return { ok: false, error: "Invalid backup file format." };
+      }
+      const data = raw as Partial<UserBackupPayload>;
+      if (!Array.isArray(data.favorites) && !Array.isArray(data.playlists)) {
+        return {
+          ok: false,
+          error: "Backup file does not contain favorites or playlists.",
+        };
+      }
+
+      let favoritesAdded = 0;
+      const incomingFavs = Array.isArray(data.favorites)
+        ? data.favorites.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        : [];
+
+      const existingFavSet = new Set(favoriteIds);
+      const newFavs: string[] = [];
+      const now = Date.now();
+      for (const id of incomingFavs) {
+        if (!existingFavSet.has(id)) {
+          existingFavSet.add(id);
+          newFavs.push(id);
+          await putFavorite({ id, addedAt: now });
+          favoritesAdded++;
+        }
+      }
+      if (newFavs.length > 0) {
+        setFavoriteIds((prev) => [...newFavs, ...prev]);
+      }
+
+      let playlistsAdded = 0;
+      const incomingPlaylists = Array.isArray(data.playlists) ? data.playlists : [];
+      const existingPlIds = new Set(playlists.map((p) => p.id));
+      const newPlaylists: Playlist[] = [];
+
+      for (const item of incomingPlaylists) {
+        if (!item || typeof item !== "object") continue;
+        const name = typeof item.name === "string" ? item.name.trim() : "";
+        if (!name) continue;
+        const muzmurIds = Array.isArray(item.muzmurIds)
+          ? item.muzmurIds.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+          : [];
+        const id =
+          typeof item.id === "string" && item.id.trim() && !existingPlIds.has(item.id)
+            ? item.id.trim()
+            : generatePlaylistId();
+        existingPlIds.add(id);
+        const pl: Playlist = {
+          id,
+          name,
+          muzmurIds: Array.from(new Set(muzmurIds)),
+          createdAt: typeof item.createdAt === "number" ? item.createdAt : now,
+          updatedAt: now,
+        };
+        await putPlaylist(pl);
+        newPlaylists.push(pl);
+        playlistsAdded++;
+      }
+
+      if (newPlaylists.length > 0) {
+        setPlaylists((prev) => [...newPlaylists, ...prev]);
+      }
+
+      return { ok: true, favoritesAdded, playlistsAdded };
+    },
+    [favoriteIds, playlists]
+  );
+
   return {
     ready,
     favoriteIds,
@@ -268,6 +361,8 @@ export function useUserData(): UserDataState {
     removeMuzmurFromPlaylist,
     reorderMuzmurInPlaylist,
     remapMuzmurReferences,
+    exportUserData,
+    importUserData,
     profileName,
     setProfileName,
     tourCompleted,
