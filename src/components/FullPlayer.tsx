@@ -48,6 +48,7 @@ export function FullPlayer({
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [draggingSeek, setDraggingSeek] = useState(false);
   const [draggingVol, setDraggingVol] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   const waveRef = useRef<HTMLDivElement | null>(null);
   const volRef = useRef<HTMLDivElement | null>(null);
 
@@ -80,10 +81,22 @@ export function FullPlayer({
     duration,
     repeatMode,
     autoNext,
+    shuffle,
     speed,
     volume,
     isMuted,
+    queue,
+    currentIndex,
+    sleepTimerMode,
+    sleepTimerRemainingSec,
   } = player;
+
+  const sleepLabel =
+    sleepTimerMode === "end-of-track"
+      ? "End"
+      : sleepTimerRemainingSec !== null
+      ? formatTime(sleepTimerRemainingSec)
+      : "Sleep";
 
   const effectiveVolume = isMuted ? 0 : volume;
   const activeVolSteps = Math.round(effectiveVolume * VOLUME_STEPS);
@@ -324,13 +337,94 @@ export function FullPlayer({
 
           <button
             type="button"
+            class={`secondary-pill quiet ${shuffle ? "active" : ""}`}
+            onClick={player.toggleShuffle}
+            aria-pressed={shuffle}
+            aria-label="Shuffle"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </svg>
+            <span>Shuffle</span>
+          </button>
+
+          <button
+            type="button"
             class={`secondary-pill quiet ${speed !== 1 ? "active" : ""}`}
             onClick={player.cycleSpeed}
             aria-label={`${t.speedLabel}: ${speed}x`}
           >
             <span>{speed}x</span>
           </button>
+
+          <button
+            type="button"
+            class={`secondary-pill quiet ${sleepTimerMode !== null ? "active" : ""}`}
+            onClick={player.cycleSleepTimer}
+            aria-label={`Sleep timer: ${sleepLabel}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <span>{sleepLabel}</span>
+          </button>
+
+          {queue.length > 1 && (
+            <button
+              type="button"
+              class={`secondary-pill quiet ${queueOpen ? "active" : ""}`}
+              onClick={() => setQueueOpen((prev) => !prev)}
+              aria-expanded={queueOpen}
+              aria-label="Up Next Queue"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+              <span>{queue.length}</span>
+            </button>
+          )}
         </div>
+
+        {queueOpen && queue.length > 1 && (
+          <div class="player-queue-panel" role="region" aria-label="Up Next">
+            <div class="player-queue-header">
+              <span>Up Next</span>
+              <span class="player-queue-count">
+                {currentIndex >= 0 ? `${currentIndex + 1} / ${queue.length}` : queue.length}
+              </span>
+            </div>
+            <ul class="player-queue-list" role="list">
+              {queue.map((track, idx) => {
+                const isCurrent = idx === currentIndex;
+                return (
+                  <li key={`${track.versionId}-${idx}`}>
+                    <button
+                      type="button"
+                      class={`player-queue-item ${isCurrent ? "active" : ""}`}
+                      onClick={() => player.playFromQueue(idx)}
+                      aria-current={isCurrent ? "true" : undefined}
+                    >
+                      <span class="player-queue-idx">{idx + 1}</span>
+                      <span class="player-queue-title">
+                        {track.title}
+                        {track.versionLabel ? ` (${track.versionLabel})` : ""}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
 
         <div class="volume-row">
           <button
