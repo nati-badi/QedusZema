@@ -6343,5 +6343,18 @@ textarea:focus-visible,
   text-overflow: ellipsis;
 }
 
+/* Tablet & desktop responsive polish */
+@media (min-width: 900px) {
+  .page-container {
+    max-width: 780px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .playlist-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 
 
