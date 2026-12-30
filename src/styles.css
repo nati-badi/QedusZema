@@ -1126,8 +1126,10 @@ textarea {
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--nav-border);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   will-change: height, max-width, border-radius, transform;
   transition:
     height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1146,10 +1148,157 @@ textarea {
   top: 0;
   left: 0;
   right: 0;
-  height: 64px;
+  height: 58px;
+  padding: 0 10px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.morph-mini-track {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.morph-mini-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--sky-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.morph-mini-badge.is-playing .eq-bar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: morph-eq-pulse 0.9s ease-in-out infinite alternate;
+}
+.morph-mini-badge.is-playing .eq-bar-2 {
+  animation-delay: 0.22s;
+}
+.morph-mini-badge.is-playing .eq-bar-3 {
+  animation-delay: 0.44s;
+}
+
+@keyframes morph-eq-pulse {
+  from {
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.morph-mini-meta {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 1px;
+}
+
+.morph-mini-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.morph-mini-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.morph-mini-error {
+  color: var(--red-accent);
+}
+
+.morph-mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.morph-mini-ring-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sky-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.morph-mini-ring-btn:active {
+  transform: scale(0.92);
+}
+
+.morph-mini-ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.morph-mini-ring-track {
+  stroke: var(--border);
+}
+
+.morph-mini-ring-fill {
+  stroke: var(--sky-fill);
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.morph-mini-spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+.morph-mini-next-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--nav-icon-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.14s ease;
+}
+
+.morph-mini-next-btn:hover {
+  color: var(--nav-icon-hover);
+}
+
+.morph-mini-next-btn:active {
+  transform: scale(0.92);
 }
 
 .morph-full-layer {
@@ -1158,6 +1307,7 @@ textarea {
   padding: 14px 20px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: none;
 }
 
 /* Full player sheet */
@@ -1248,11 +1398,43 @@ textarea {
 }
 
 .full-player-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 20px;
+}
+
+.full-player-close-btn {
+  justify-self: start;
+}
+
+.full-player-header-pill {
+  justify-self: end;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.full-player-header-pill:active {
+  transform: scale(0.95);
+}
+
+.full-player-header-pill.active {
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  border-color: color-mix(in srgb, var(--sky-fill) 36%, transparent);
+  color: var(--sky-text);
 }
 
 .sheet-icon-btn {
@@ -1546,7 +1728,7 @@ textarea {
 .spinner {
   width: 20px;
   height: 20px;
-  border: 2.5px solid rgba(11, 18, 32, 0.25);
+  border: 2.5px solid color-mix(in srgb, var(--on-sky) 25%, transparent);
   border-top-color: var(--on-sky);
   border-radius: 50%;
   animation: spin 0.75s linear infinite;
@@ -4232,9 +4414,9 @@ textarea:focus-visible {
 }
 
 .secondary-pill.quiet.active {
-  color: var(--sky-text, #0284c7);
-  border-color: var(--sky, #0ea5e9);
-  background: var(--surface-subtle);
+  color: var(--sky-text);
+  border-color: color-mix(in srgb, var(--sky-fill) 36%, transparent);
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
 }
 
 /* ActionSheet & Icon+Label menu */
@@ -4284,7 +4466,7 @@ textarea:focus-visible {
 }
 
 .action-menu-row.active {
-  color: var(--sky-text, #0284c7);
+  color: var(--sky-text);
 }
 
 .action-menu-row.danger {
@@ -4515,7 +4697,7 @@ textarea:focus-visible {
   height: 36px;
   border-radius: 10px;
   background: var(--surface-subtle);
-  color: var(--sky-text, #0284c7);
+  color: var(--sky-text);
   flex-shrink: 0;
 }
 
@@ -4642,8 +4824,8 @@ textarea:focus-visible {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--sky-fill);
+  color: var(--on-sky);
 }
 
 .audio-stash-meta {
@@ -4743,7 +4925,7 @@ textarea:focus-visible {
 
 .verses-sheet-add-icon {
   color: var(--sky-text);
-  border-color: rgba(3, 105, 161, 0.22);
+  border-color: color-mix(in srgb, var(--sky-fill) 32%, transparent);
   background: var(--surface);
 }
 

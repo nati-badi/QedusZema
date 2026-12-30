@@ -368,7 +368,7 @@ export function PlaylistsView({
               }
             });
             const canShowPlRail =
-              !reorderMode && items.length >= 8 && plLetters.length >= 3;
+              !reorderMode && items.length >= 30 && plLetters.length >= 3;
 
             return (
               <>

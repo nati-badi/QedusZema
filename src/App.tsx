@@ -254,7 +254,7 @@ export function App() {
         theme === "auto" ? (media.matches ? "dark" : "light") : theme;
       document.documentElement.setAttribute("data-theme", resolved);
       document.documentElement.style.colorScheme = resolved;
-      const themeHex = resolved === "dark" ? "#0B1220" : "#F6FAFD";
+      const themeHex = resolved === "dark" ? "#121110" : "#F7F4EE";
       document.documentElement.style.backgroundColor = themeHex;
       document.body.style.backgroundColor = themeHex;
       let meta = document.querySelector('meta[name="theme-color"]');

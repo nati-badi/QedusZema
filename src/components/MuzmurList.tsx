@@ -81,7 +81,7 @@ export function MuzmurList({
 
   // Group and order items by Ethiopic family whenever the list is long enough
   const { orderedItems, indexLetters, letterStartIndex } = useMemo(() => {
-    if (items.length < 8) {
+    if (items.length < 30) {
       return {
         orderedItems: items,
         indexLetters: [] as string[],

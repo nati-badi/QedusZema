@@ -47,7 +47,7 @@ export function FavoritesView({
     [firstIndexByLetter]
   );
 
-  const canShowRail = favorites.length >= 8 && indexLetters.length >= 3;
+  const canShowRail = favorites.length >= 30 && indexLetters.length >= 3;
 
   return (
     <main class="page-container">

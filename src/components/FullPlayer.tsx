@@ -3,7 +3,6 @@ import type { Strings } from "../i18n";
 import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
-import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { useBackButton } from "../hooks/useBackButton";
 
@@ -45,11 +44,9 @@ export function FullPlayer({
   player,
   isOpen,
   onClose,
-  onOpenLyrics,
   embedded = false,
 }: FullPlayerProps) {
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [draggingSeek, setDraggingSeek] = useState(false);
   const [draggingVol, setDraggingVol] = useState(false);
   const waveRef = useRef<HTMLDivElement | null>(null);
@@ -64,19 +61,15 @@ export function FullPlayer({
   useBackButton(isOpen && Boolean(player.currentTrack), onClose, "full-player");
 
   useEffect(() => {
-    if (!isOpen) {
-      setMenuOpen(false);
-      return;
-    }
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (menuOpen) setMenuOpen(false);
-        else onClose();
+        onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, menuOpen, onClose]);
+  }, [isOpen, onClose]);
 
   if ((!embedded && !isOpen) || !player.currentTrack) return null;
 
@@ -123,81 +116,57 @@ export function FullPlayer({
       ? t.repeatAll
       : t.repeatOff;
 
-  const moreItems: ActionSheetItem[] = [
-    {
-      id: "view-lyrics",
-      label: t.viewLyrics,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="16" y1="13" x2="8" y2="13" />
-          <line x1="16" y1="17" x2="8" y2="17" />
-        </svg>
-      ),
-      onClick: () => {
-        setMenuOpen(false);
-        onOpenLyrics(currentTrack.muzmurId, currentTrack.versionId);
-        onClose();
-      },
-    },
-    {
-      id: "auto-next",
-      label: t.autoNext,
-      detail: autoNext ? "ON" : "OFF",
-      active: autoNext,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="5 4 15 12 5 20 5 4" />
-          <line x1="19" y1="5" x2="19" y2="19" />
-        </svg>
-      ),
-      onClick: () => {
-        player.toggleAutoNext();
-      },
-    },
-  ];
-
   const innerContent = (
     <>
       <div class="sheet-grabber" aria-hidden="true" />
       <div class="full-player-header">
         <button
           type="button"
-          class="sheet-icon-btn"
+          class="sheet-icon-btn full-player-close-btn"
           onClick={embedded ? onClose : sheetSwipe.dismiss}
           aria-label={t.closePlayer}
         >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </button>
-
-          <span class="full-player-heading">{t.nowPlaying}</span>
-
-          <button
-            type="button"
-            class="sheet-icon-btn"
-            onClick={() => setMenuOpen(true)}
-            aria-label={t.moreActions}
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="2" />
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="19" cy="12" r="2" />
-            </svg>
-          </button>
-        </div>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+
+        <span class="full-player-heading">{t.nowPlaying}</span>
+
+        <button
+          type="button"
+          class={`full-player-header-pill ${autoNext ? "active" : ""}`}
+          onClick={player.toggleAutoNext}
+          aria-pressed={autoNext}
+          aria-label={t.autoNext}
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="5 4 15 12 5 20 5 4" />
+            <line x1="19" y1="5" x2="19" y2="19" />
+          </svg>
+          <span>{t.autoNext}</span>
+        </button>
+      </div>
 
         <div class="full-player-track">
           <h2 class="full-player-title">{currentTrack.title}</h2>
@@ -435,14 +404,6 @@ export function FullPlayer({
             {Math.round(effectiveVolume * 100)}%
           </span>
         </div>
-
-      <ActionSheet
-        isOpen={menuOpen}
-        subtitle={currentTrack.title}
-        closeLabel={t.cancel}
-        onClose={() => setMenuOpen(false)}
-        items={moreItems}
-      />
     </>
   );
 

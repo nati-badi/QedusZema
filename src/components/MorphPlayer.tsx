@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Strings } from "../i18n";
 import type { PlayerState } from "../hooks/usePlayer";
 import { FullPlayer } from "./FullPlayer";
+import { formatTime } from "./MiniPlayer";
 import { haptic } from "../utils/haptics";
 
 interface MorphPlayerProps {
@@ -13,9 +14,11 @@ interface MorphPlayerProps {
   onOpenLyrics: (muzmurId: string, versionId: string) => void;
 }
 
-const MINI_HEIGHT = 64;
+const MINI_HEIGHT = 58;
 const FULL_HEIGHT = 500;
 const DRAG_DISTANCE = FULL_HEIGHT - MINI_HEIGHT;
+const RING_RADIUS = 16.5;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const DRAG_DEADZONE_PX = 8;
 const DISMISS_X_PX = 84;
 const FLICK_VELOCITY = 0.38;
@@ -49,6 +52,9 @@ export function MorphPlayer({
     startX: number;
     startY: number;
     startTime: number;
+    lastY: number;
+    lastTime: number;
+    velocityY: number;
     startProgress: number;
     axis: "x" | "y" | null;
     captured: boolean;
@@ -81,11 +87,15 @@ export function MorphPlayer({
     if (isInteractiveSlider(e.target)) return;
 
     suppressClickRef.current = false;
+    const now = performance.now();
     gestureRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      startTime: performance.now(),
+      startTime: now,
+      lastY: e.clientY,
+      lastTime: now,
+      velocityY: 0,
       startProgress: progress,
       axis: null,
       captured: false,
@@ -124,6 +134,14 @@ export function MorphPlayer({
     if (g.axis === "x") {
       setOffsetX(dx);
     } else if (g.axis === "y") {
+      const now = performance.now();
+      const dt = now - g.lastTime;
+      if (dt > 0) {
+        // positive = moving up, negative = moving down
+        g.velocityY = -(e.clientY - g.lastY) / dt;
+        g.lastY = e.clientY;
+        g.lastTime = now;
+      }
       // Dragging up (dy < 0) increases progress; dragging down (dy > 0) decreases progress
       const next = Math.max(0, Math.min(1, g.startProgress - dy / DRAG_DISTANCE));
       setProgress(next);
@@ -166,9 +184,11 @@ export function MorphPlayer({
     }
 
     // Vertical morph release
-    const vy = -dy / dt; // positive = flick up, negative = flick down
+    const avgVy = -dy / dt; // positive = flick up, negative = flick down
+    const vy = Math.abs(g.velocityY) > Math.abs(avgVy) ? g.velocityY : avgVy;
     const currentP = Math.max(0, Math.min(1, g.startProgress - dy / DRAG_DISTANCE));
-    let shouldExpand = currentP >= 0.4;
+    // Symmetric thresholds: dragging ~30% from either end commits the transition
+    let shouldExpand = g.startProgress >= 0.5 ? currentP > 0.72 : currentP >= 0.35;
     if (vy >= FLICK_VELOCITY) shouldExpand = true;
     else if (vy <= -FLICK_VELOCITY) shouldExpand = false;
 
@@ -202,12 +222,13 @@ export function MorphPlayer({
 
   // Continuous geometry interpolation between Mini (0) and Full (1)
   const shellHeight = Math.round(MINI_HEIGHT + (FULL_HEIGHT - MINI_HEIGHT) * progress);
-  const shellRadius = Math.round(14 + (28 - 14) * progress);
+  const shellRadius = Math.round(29 + (28 - 29) * progress);
   const shellMaxWidth = Math.round(420 + (520 - 420) * progress);
-  const shellBottomOffset = Math.round(80 - 68 * progress); // 80px -> 12px
+  const shellBottomOffset = Math.round(70 - 58 * progress); // 70px (12px above 58px nav) -> 12px
 
   const miniOpacity = Math.max(0, 1 - progress * 3.2);
   const fullOpacity = Math.max(0, Math.min(1, (progress - 0.18) / 0.55));
+  const ringDashOffset = RING_CIRCUMFERENCE * (1 - trackProgressPct / 100);
 
   const xTransform =
     dismissingX === "left"
@@ -269,58 +290,95 @@ export function MorphPlayer({
                 pointerEvents: progress < 0.25 ? "auto" : "none",
               }}
             >
-              <div class="mini-player-inner">
+              <button
+                type="button"
+                class="morph-mini-track"
+                onClick={onExpand}
+                aria-label={t.openPlayer}
+              >
+                <span
+                  class={`morph-mini-badge ${isPlaying ? "is-playing" : ""}`}
+                  aria-hidden="true"
+                >
+                  <svg width="15" height="15" viewBox="0 0 14 14" fill="currentColor">
+                    <rect class="eq-bar eq-bar-1" x="1.5" y="5" width="2.4" height="5.5" rx="1.2" opacity="0.75" />
+                    <rect class="eq-bar eq-bar-2" x="5.8" y="2" width="2.4" height="10" rx="1.2" />
+                    <rect class="eq-bar eq-bar-3" x="10.1" y="4" width="2.4" height="7" rx="1.2" opacity="0.88" />
+                  </svg>
+                </span>
+
+                <span class="morph-mini-meta">
+                  <span class="morph-mini-title">{currentTrack.title}</span>
+                  {error ? (
+                    <span class="morph-mini-sub morph-mini-error">{t.audioError}</span>
+                  ) : duration > 0 ? (
+                    <span class="morph-mini-sub">
+                      {formatTime(currentTime)} / {formatTime(duration)}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+
+              <div class="morph-mini-controls">
                 <button
                   type="button"
-                  class="mini-track-btn"
-                  onClick={onExpand}
-                  aria-label={t.openPlayer}
+                  class="morph-mini-ring-btn"
+                  onClick={player.togglePlayPause}
+                  aria-label={isPlaying ? t.pause : t.play}
                 >
-                  <span class="mini-title">{currentTrack.title}</span>
-                  {error && <span class="mini-sub mini-error">{t.audioError}</span>}
+                  <svg
+                    class="morph-mini-ring"
+                    width="38"
+                    height="38"
+                    viewBox="0 0 38 38"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      class="morph-mini-ring-track"
+                      cx="19"
+                      cy="19"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke-width="2.2"
+                    />
+                    <circle
+                      class="morph-mini-ring-fill"
+                      cx="19"
+                      cy="19"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke-width="2.2"
+                      stroke-linecap="round"
+                      stroke-dasharray={RING_CIRCUMFERENCE}
+                      stroke-dashoffset={ringDashOffset}
+                    />
+                  </svg>
+                  {isLoading ? (
+                    <span class="spinner morph-mini-spinner" aria-hidden="true" />
+                  ) : isPlaying ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="6" y="4" width="4" height="16" rx="1.2" />
+                      <rect x="14" y="4" width="4" height="16" rx="1.2" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ marginLeft: "1.5px" }}>
+                      <path d="M8 5.14v14l11-7-11-7z" />
+                    </svg>
+                  )}
                 </button>
 
-                <div class="mini-controls">
+                {hasNext && (
                   <button
                     type="button"
-                    class="mini-play-btn"
-                    onClick={player.togglePlayPause}
-                    aria-label={isPlaying ? t.pause : t.play}
+                    class="morph-mini-next-btn"
+                    onClick={player.nextTrack}
+                    aria-label={t.next}
                   >
-                    {isLoading ? (
-                      <span class="spinner" aria-hidden="true" />
-                    ) : isPlaying ? (
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <rect x="6" y="4" width="4" height="16" rx="1" />
-                        <rect x="14" y="4" width="4" height="16" rx="1" />
-                      </svg>
-                    ) : (
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M8 5.14v14l11-7-11-7z" />
-                      </svg>
-                    )}
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M5 4l10 8-10 8V4zm12 0h2v16h-2V4z" />
+                    </svg>
                   </button>
-
-                  {hasNext && (
-                    <button
-                      type="button"
-                      class="mini-next-btn"
-                      onClick={player.nextTrack}
-                      aria-label={t.next}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M5 4l10 8-10 8V4zm12 0h2v16h-2V4z" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div class="mini-progress-track" aria-hidden="true">
-                <div
-                  class="mini-progress-fill"
-                  style={{ width: `${trackProgressPct}%` }}
-                />
+                )}
               </div>
             </div>
           )}
