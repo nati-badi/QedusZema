@@ -115,6 +115,7 @@ export function MoveVersionSheet({
   return (
     <div
       class="player-backdrop"
+      style={sheetSwipe.backdropStyle}
       role="dialog"
       aria-modal="true"
       aria-label={t.moveSheetTitle}

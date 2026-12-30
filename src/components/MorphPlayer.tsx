@@ -264,9 +264,9 @@ export function MorphPlayer({
         onTouchEnd={(e) => e.stopPropagation()}
       >
         <div
-          class={`morph-player-shell ${dragging ? "is-dragging" : ""} ${
-            dismissingX ? "is-dismissing" : ""
-          }`}
+          class={`morph-player-shell ${progress > 0.35 ? "is-expanded" : ""} ${
+            dragging ? "is-dragging" : ""
+          } ${dismissingX ? "is-dismissing" : ""}`}
           style={{
             height: `${shellHeight}px`,
             maxHeight: "calc(100dvh - 28px)",

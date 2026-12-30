@@ -54,6 +54,7 @@ export function ActionSheet({
   return (
     <div
       class="player-backdrop"
+      style={sheetSwipe.backdropStyle}
       role="dialog"
       aria-modal="true"
       aria-label={title || subtitle || closeLabel}
