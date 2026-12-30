@@ -1,9 +1,10 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Muzmur, MuzmurVersion, Playlist } from "../types";
 import type { Strings } from "../i18n";
 import { getVersions } from "../utils/muzmur";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { useBackButton } from "../hooks/useBackButton";
+import { PlaylistCover } from "./PlaylistCover";
 
 export interface PlaylistSheetTarget {
   muzmur: Muzmur;
@@ -14,8 +15,11 @@ interface AddToPlaylistSheetProps {
   t: Strings;
   target: PlaylistSheetTarget | null;
   playlists: Playlist[];
+  builtInPlaylists?: Playlist[];
+  originalBuiltInPlaylists?: Playlist[];
+  isAdmin?: boolean;
   onClose: () => void;
-  onToggleInPlaylist: (playlistId: string, versionId: string) => void;
+  onToggleInPlaylist: (playlistId: string, versionId: string, muzmurId?: string) => void;
   onCreatePlaylist: (name: string, initialVersionId?: string) => Playlist | null;
 }
 
@@ -23,22 +27,46 @@ export function AddToPlaylistSheet({
   t,
   target,
   playlists,
+  builtInPlaylists = [],
+  originalBuiltInPlaylists = [],
+  isAdmin = false,
   onClose,
   onToggleInPlaylist,
   onCreatePlaylist,
 }: AddToPlaylistSheetProps) {
   const [newName, setNewName] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [tab, setTab] = useState<"mine" | "builtin">("mine");
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const sheetSwipe = useSheetSwipeDismiss(Boolean(target), onClose);
   useBackButton(Boolean(target), onClose, "playlist-sheet");
 
+  // Exclude folder-only parent built-in playlists that just group sub-playlists
+  const selectableBuiltIns = useMemo(() => {
+    const parentIds = new Set(
+      builtInPlaylists.map((p) => p.parentId).filter((id): id is string => Boolean(id))
+    );
+    return builtInPlaylists.filter((p) => !parentIds.has(p.id));
+  }, [builtInPlaylists]);
+
   useEffect(() => {
-    if (!target) return;
+    if (!target) {
+      setShowCreate(false);
+      setNewName("");
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [target, onClose]);
+
+  useEffect(() => {
+    if (showCreate) {
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [showCreate]);
 
   if (!target) return null;
 
@@ -48,11 +76,15 @@ export function AddToPlaylistSheet({
     ? `${muzmur.title} · ${version.label}`
     : muzmur.title;
 
+  const visiblePlaylists = tab === "builtin" ? selectableBuiltIns : playlists;
+
   const handleCreate = (e: Event) => {
     e.preventDefault();
     if (!newName.trim()) return;
     onCreatePlaylist(newName, version.id);
     setNewName("");
+    setShowCreate(false);
+    setTab("mine");
   };
 
   return (
@@ -74,57 +106,138 @@ export function AddToPlaylistSheet({
       >
         <div class="sheet-grabber" aria-hidden="true" />
         <div class="modal-sheet-header">
-          <h3 class="modal-sheet-title">{t.addToPlaylist}</h3>
+          <div class="action-sheet-heading">
+            <h3 class="modal-sheet-title">{t.addToPlaylist}</h3>
+            <p class="modal-sheet-subtitle">{subtitle}</p>
+          </div>
+          <button
+            type="button"
+            class={`sheet-new-pill ${showCreate ? "active" : ""}`}
+            onClick={() => setShowCreate((v) => !v)}
+            aria-expanded={showCreate}
+          >
+            {showCreate ? t.cancel : `+ ${t.newPlaylist}`}
+          </button>
         </div>
 
-        <p class="modal-sheet-subtitle">{subtitle}</p>
+        {showCreate && (
+          <form class="inline-form sheet-create-form" onSubmit={handleCreate}>
+            <label class="sr-only" for="quick-playlist-name">
+              {t.playlistNameLabel}
+            </label>
+            <input
+              ref={inputRef}
+              id="quick-playlist-name"
+              type="text"
+              class="text-input"
+              value={newName}
+              onInput={(e) => setNewName(e.currentTarget.value)}
+              placeholder={t.playlistNamePlaceholder}
+            />
+            <button
+              type="submit"
+              class="primary-btn compact"
+              disabled={!newName.trim()}
+            >
+              {t.create}
+            </button>
+          </form>
+        )}
 
-        {playlists.length > 0 && (
+        {selectableBuiltIns.length > 0 && (
+          <div class="sheet-playlist-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "mine"}
+              class={`text-size-seg-btn ${tab === "mine" ? "active" : ""}`}
+              onClick={() => setTab("mine")}
+            >
+              {t.playlistsTabMine} ({playlists.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "builtin"}
+              class={`text-size-seg-btn ${tab === "builtin" ? "active" : ""}`}
+              onClick={() => setTab("builtin")}
+            >
+              {t.playlistsTabBuiltIn} ({selectableBuiltIns.length})
+            </button>
+          </div>
+        )}
+
+        {visiblePlaylists.length > 0 ? (
           <ul class="sheet-playlist-list" role="list">
-            {playlists.map((pl) => {
-              const checked = pl.muzmurIds.includes(version.id);
+            {visiblePlaylists.map((pl) => {
+              const checked =
+                pl.muzmurIds.includes(version.id) ||
+                pl.muzmurIds.includes(muzmur.id);
+              const origBuiltIn =
+                tab === "builtin"
+                  ? originalBuiltInPlaylists.find((p) => p.id === pl.id)
+                  : undefined;
+              const isLockedBuiltIn =
+                !isAdmin &&
+                Boolean(
+                  origBuiltIn &&
+                    (origBuiltIn.muzmurIds.includes(version.id) ||
+                      origBuiltIn.muzmurIds.includes(muzmur.id))
+                );
               return (
                 <li key={pl.id}>
                   <button
                     type="button"
-                    class={`sheet-playlist-row ${checked ? "checked" : ""}`}
-                    onClick={() => onToggleInPlaylist(pl.id, version.id)}
+                    class={`sheet-playlist-row ${checked ? "checked" : ""} ${
+                      isLockedBuiltIn ? "is-locked" : ""
+                    }`}
+                    disabled={isLockedBuiltIn}
+                    onClick={() => onToggleInPlaylist(pl.id, version.id, muzmur.id)}
                     aria-pressed={checked}
                   >
-                    <span class="sheet-playlist-check" aria-hidden="true">
-                      {checked ? "✓" : "+"}
+                    <PlaylistCover cover={pl.cover} id={pl.id} size="sm" />
+                    <span class="sheet-playlist-meta">
+                      <span class="sheet-playlist-name">{pl.name}</span>
+                      <span class="sheet-playlist-count">
+                        {t.playlistCount(pl.muzmurIds.length)}
+                      </span>
                     </span>
-                    <span class="sheet-playlist-name">{pl.name}</span>
-                    <span class="sheet-playlist-count">
-                      {t.playlistCount(pl.muzmurIds.length)}
+                    <span class="sheet-playlist-check" aria-hidden="true">
+                      {checked && (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="3"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
                     </span>
                   </button>
                 </li>
               );
             })}
           </ul>
+        ) : (
+          <div class="sheet-playlist-empty">
+            <button
+              type="button"
+              class="secondary-btn compact"
+              onClick={() => setShowCreate(true)}
+            >
+              + {t.newPlaylist}
+            </button>
+          </div>
         )}
 
-        <form class="inline-form" onSubmit={handleCreate}>
-          <label class="sr-only" for="quick-playlist-name">
-            {t.playlistNameLabel}
-          </label>
-          <input
-            id="quick-playlist-name"
-            type="text"
-            class="text-input"
-            value={newName}
-            onInput={(e) => setNewName(e.currentTarget.value)}
-            placeholder={t.playlistNamePlaceholder}
-          />
-          <button
-            type="submit"
-            class="primary-btn compact"
-            disabled={!newName.trim()}
-          >
-            {t.create}
-          </button>
-        </form>
+        <button type="button" class="primary-btn sheet-done-btn" onClick={onClose}>
+          {t.done}
+        </button>
       </div>
     </div>
   );

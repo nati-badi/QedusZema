@@ -65,7 +65,7 @@ export type CategoryFilter =
   | "downloaded"
   | "has-translation";
 export type ThemeMode = "auto" | "light" | "dark";
-export type AmharicFont = "default" | "balderasu" | "nokia" | "mulat" | "chiret";
+export type AmharicFont = "default" | "balderasu" | "nokia" | "chiret";
 export type Language = "en" | "am";
 export type RepeatMode = "off" | "all" | "one";
 export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5;

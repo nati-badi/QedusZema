@@ -131,6 +131,7 @@ export interface Strings {
   aboutSection: string;
   aboutDescription: string;
   aboutPrivacy: string;
+  aboutCredit: string;
   tourWelcomeTitle: string;
   tourWelcomeSubtitle: string;
   tourSkip: string;
@@ -466,7 +467,7 @@ const en: Strings = {
   playlistsEmptyHint: "Create a playlist to group songs for practice or service.",
   newPlaylist: "New playlist",
   playlistNameLabel: "Playlist name",
-  playlistNamePlaceholder: "e.g. Sunday Practice",
+  playlistNamePlaceholder: "e.g. የእሁድ ልምምድ",
   create: "Create",
   save: "Save",
   rename: "Rename",
@@ -508,6 +509,7 @@ const en: Strings = {
   aboutSection: "About",
   aboutDescription: "Qedus Zema is a simple, offline song book and audio player for senbet students.",
   aboutPrivacy: "Your name, favorites, playlists, and downloads stay only on this phone. Nothing is sent to any server.",
+  aboutCredit: "Built by Natnael Badigo",
   tourWelcomeTitle: "Welcome to Qedus Zema",
   tourWelcomeSubtitle: "Your offline song book and audio player. What should we call you?",
   tourSkip: "Skip",
@@ -620,7 +622,7 @@ const en: Strings = {
   openTarget: "Open",
   moveThisIntoAnother: "Move this song into another as a version",
   pullExistingAsVersion: "Move another song into this as a version",
-  adminSection: "Admin (owner only)",
+  adminSection: "Admin",
   adminLockedBadge: "Locked",
   adminUnlockedBadge: "Unlocked",
   adminIntro: "Unlock with a GitHub fine-grained token to add, edit, or delete songs from this phone. Stored only on this phone.",
@@ -888,6 +890,7 @@ const am: Strings = {
   aboutSection: "ስለ መተግበሪያው",
   aboutDescription: "ቅዱስ ዜማ ለሰንበት ተማሪዎች የተዘጋጀ ቀላል፣ ከመስመር ውጭ የሚሰራ የመዝሙር መጽሐፍ እና ማጫወቻ ነው።",
   aboutPrivacy: "ስምዎ፣ ተወዳጆችዎ፣ ዝርዝሮችዎ እና ማውረዶችዎ በዚህ ስልክ ላይ ብቻ ይቀመጣሉ። ምንም መረጃ ወደ ሰርቨር አይላክም።",
+  aboutCredit: "በናትናኤል ባዲጎ የተሠራ",
   tourWelcomeTitle: "እንኳን ወደ ቅዱስ ዜማ በደህና መጡ",
   tourWelcomeSubtitle: "ከመስመር ውጭ የሚሰራ የመዝሙር መጽሐፍ እና ማጫወቻ። ማን እንበልዎ?",
   tourSkip: "ዝለል",
@@ -1000,7 +1003,7 @@ const am: Strings = {
   openTarget: "ክፈት",
   moveThisIntoAnother: "ይህን መዝሙር ወደ ሌላ እንደ ዓይነት አዛውር",
   pullExistingAsVersion: "ሌላ መዝሙር ወደዚህ እንደ ዓይነት አስገባ",
-  adminSection: "አስተዳዳሪ (ለባለቤት ብቻ)",
+  adminSection: "አስተዳዳሪ",
   adminLockedBadge: "ተቆልፏል",
   adminUnlockedBadge: "ተከፍቷል",
   adminIntro: "ከዚህ ስልክ መዝሙሮችን ለመጨመር፣ ለማስተካከል ወይም ለማጥፋት የGitHub fine-grained token ያስገቡ። በዚህ ስልክ ላይ ብቻ ይቀመጣል።",

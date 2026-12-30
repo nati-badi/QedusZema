@@ -49,15 +49,6 @@
 }
 
 @font-face {
-  font-family: "MulatAbay";
-  src: url("./assets/fonts/MulatAbay-Regular.ttf") format("truetype");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+1200-139F, U+2D80-2DDF, U+AB00-AB2F;
-}
-
-@font-face {
   font-family: "Chiret";
   src: url("./assets/fonts/Chiret-Regular.ttf") format("truetype");
   font-weight: 400 700;
@@ -67,33 +58,27 @@
 }
 
 :root {
-  --font-display: "Zemenay", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-ui: "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyrics: "Niyala", "Qal", Georgia, serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-lyrics: "Niyala", -apple-system, BlinkMacSystemFont, "Segoe UI", Georgia, serif;
 }
 
 :root[data-am-font="balderasu"] {
-  --font-display: "Balderasu", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-ui: "Balderasu", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyrics: "Balderasu", "Qal", Georgia, serif;
+  --font-display: "Balderasu", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "Balderasu", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-lyrics: "Balderasu", Georgia, serif;
 }
 
 :root[data-am-font="nokia"] {
-  --font-display: "NokiaAm", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-ui: "NokiaAm", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyrics: "NokiaAm", "Qal", Georgia, serif;
-}
-
-:root[data-am-font="mulat"] {
-  --font-display: "MulatAbay", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-ui: "MulatAbay", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyrics: "MulatAbay", "Qal", Georgia, serif;
+  --font-display: "NokiaAm", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "NokiaAm", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-lyrics: "NokiaAm", Georgia, serif;
 }
 
 :root[data-am-font="chiret"] {
-  --font-display: "Chiret", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-ui: "Chiret", "Qal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyrics: "Chiret", "Qal", Georgia, serif;
+  --font-display: "Chiret", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "Chiret", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-lyrics: "Chiret", Georgia, serif;
 }
 
 :root {
@@ -2312,8 +2297,10 @@ textarea {
 .modal-sheet-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.2rem;
-  font-weight: 400;
+  font-size: 1.28rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--sky-text);
 }
 
 .modal-sheet-subtitle {
@@ -2322,16 +2309,52 @@ textarea {
   color: var(--text-muted);
 }
 
+.sheet-new-pill {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sky-fill) 36%, transparent);
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  color: var(--sky-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sheet-new-pill.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.sheet-create-form {
+  margin-top: 12px;
+}
+
+.sheet-playlist-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
 .sheet-playlist-list {
   list-style: none;
-  margin: 0 0 14px;
+  margin: 12px 0 14px;
   padding: 0;
   display: flex;
   flex-direction: column;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
 }
 
 .sheet-playlist-list > li {
@@ -2344,14 +2367,14 @@ textarea {
 
 .sheet-playlist-row {
   width: 100%;
-  min-height: 52px;
-  padding: 12px 14px;
+  min-height: 54px;
+  padding: 9px 14px 9px 11px;
   border: none;
   border-radius: 0;
   background: transparent;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s ease;
@@ -2362,34 +2385,63 @@ textarea {
 }
 
 .sheet-playlist-row.checked {
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--sky-fill) 10%, transparent);
+}
+
+.sheet-playlist-row.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sheet-playlist-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .sheet-playlist-check {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--surface-subtle);
-  color: var(--sky-text);
-  font-weight: 700;
+  border: 1.8px solid color-mix(in srgb, var(--text) 28%, transparent);
+  background: transparent;
+  color: var(--on-sky);
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .sheet-playlist-row.checked .sheet-playlist-check {
   background: var(--sky-fill);
+  border-color: var(--sky-fill);
   color: var(--on-sky);
 }
 
 .sheet-playlist-name {
-  flex: 1;
+  font-size: 0.94rem;
   font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sheet-playlist-count {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
+}
+
+.sheet-playlist-empty {
+  margin: 14px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.sheet-done-btn {
+  width: 100%;
 }
 
 /* Settings */
@@ -2530,6 +2582,13 @@ textarea {
 .about-privacy {
   color: var(--text-muted);
   font-size: 0.84rem;
+}
+
+.about-credit {
+  margin-top: 12px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--sky-text);
 }
 
 /* Onboarding Tour */
@@ -3146,6 +3205,23 @@ textarea:focus-visible {
   transform: rotate(45deg);
 }
 
+.add-page .section-header .primary-btn.compact {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+}
+
+.draft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
 .draft-row {
   display: flex;
   align-items: center;
@@ -3205,25 +3281,28 @@ textarea:focus-visible {
 .meta-chip {
   display: inline-flex;
   align-items: center;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sky-fill) 30%, transparent);
   color: var(--sky-text);
   white-space: nowrap;
 }
 
 .draft-kind-badge.is-delete {
   background: color-mix(in srgb, var(--red-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--red-accent) 30%, transparent);
   color: var(--red-accent);
 }
 
 .draft-row-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .draft-row-time {
@@ -3480,11 +3559,17 @@ textarea:focus-visible {
   min-height: 44px;
   padding: 8px 16px;
   border-radius: 12px;
-  border: none;
-  background: var(--red-accent);
-  color: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--red-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--red-accent) 12%, transparent);
+  color: var(--red-accent);
   font-weight: 700;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.danger-btn:hover {
+  background: color-mix(in srgb, var(--red-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--red-accent) 48%, transparent);
 }
 
 .text-link-btn {
@@ -3737,7 +3822,8 @@ textarea:focus-visible {
 }
 
 .admin-status-badge.unlocked {
-  background: rgba(212, 164, 76, 0.2);
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sky-fill) 30%, transparent);
   color: var(--sky-text);
 }
 
@@ -4466,13 +4552,13 @@ textarea:focus-visible {
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 50px;
-  padding: 10px 12px;
+  min-height: 44px;
+  padding: 8px 10px;
   border: none;
   border-radius: 12px;
   background: transparent;
   color: var(--text);
-  font-size: 0.96rem;
+  font-size: 0.95rem;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -4766,11 +4852,15 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .audio-stash-title {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -4778,7 +4868,7 @@ textarea:focus-visible {
 .audio-stash-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .audio-stash-item {
@@ -4787,7 +4877,7 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 4px;
+  padding: 10px 2px;
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -4798,16 +4888,21 @@ textarea:focus-visible {
   border-bottom: none;
 }
 
-.audio-stash-item.is-active .audio-stash-active-badge {
-  color: var(--sky-text);
-}
-
 .audio-stash-item.is-warn {
   border-bottom-color: var(--sky-fill);
 }
 
 .audio-stash-add-details {
-  margin-top: 4px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.audio-stash-add-details > summary {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--sky-text);
+  cursor: pointer;
 }
 
 .audio-stash-add-details .audio-stash-add-form {
@@ -4825,7 +4920,7 @@ textarea:focus-visible {
 .audio-stash-repo-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -4837,12 +4932,13 @@ textarea:focus-visible {
 }
 
 .audio-stash-active-badge {
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sky-fill) 30%, transparent);
+  color: var(--sky-text);
 }
 
 .audio-stash-meta {
@@ -5662,6 +5758,151 @@ textarea:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Named Text Size Picker with Live Preview & Appearance Typography Card */
+.appearance-typo-card {
+  margin-top: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.appearance-typo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.appearance-font-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.appearance-font-pill {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.appearance-font-pill.active {
+  background: var(--sky-fill);
+  color: var(--on-sky);
+  border-color: transparent;
+}
+
+.text-size-picker {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+
+.text-size-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.text-size-picker-label {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.text-size-picker-value {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sky-text);
+}
+
+.text-size-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.modal-sheet .text-size-picker {
+  margin: 14px 0 6px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-sheet .text-size-segmented {
+  background: var(--surface);
+}
+
+.text-size-seg-btn {
+  min-height: 36px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.text-size-seg-btn.active {
+  background: var(--sky-fill);
+  color: var(--on-sky);
+}
+
+.text-size-preview-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.text-size-preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.text-size-preview-meta span:last-child {
+  color: var(--sky-text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.text-size-preview {
+  font-family: var(--font-lyrics);
+  line-height: 1.5;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 0;
+  transition: font-size 0.16s ease;
 }
 
 

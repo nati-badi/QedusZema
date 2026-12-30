@@ -6,6 +6,8 @@ import { getVersions } from "../utils/muzmur";
 import { findActiveCueIndex, splitLyricWords } from "../utils/syncedLyrics";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { TextSizeControl } from "./TextSizeControl";
+import { normalizeAmharicForSearch } from "../utils/amharic";
 
 interface LyricsViewProps {
   t: Strings;
@@ -445,6 +447,9 @@ export function LyricsView({
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="3 6 5 6 21 6" />
           <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
         </svg>
       ),
       onClick: () => {
@@ -644,7 +649,8 @@ export function LyricsView({
           >
             {hasMultipleVersions &&
               activeVersion.title &&
-              activeVersion.title !== muzmur.title && (
+              normalizeAmharicForSearch(activeVersion.title) !==
+                normalizeAmharicForSearch(muzmur.title) && (
                 <p class="lyrics-version-title">{activeVersion.title}</p>
               )}
 
@@ -742,38 +748,12 @@ export function LyricsView({
           items={menuItems}
           dangerItems={dangerItems}
         >
-          <div class="sheet-text-size-row" aria-label={t.textSize}>
-            <span class="action-menu-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="4 7 4 4 20 4 20 7" />
-                <line x1="9" y1="20" x2="15" y2="20" />
-                <line x1="12" y1="4" x2="12" y2="20" />
-              </svg>
-            </span>
-            <span class="action-menu-label">
-              {t.textSize} ({fontSize}px)
-            </span>
-            <div class="text-size-controls">
-              <button
-                type="button"
-                class="size-btn"
-                disabled={fontSize <= MIN_FONT}
-                onClick={() => onFontSizeChange(Math.max(MIN_FONT, fontSize - 2))}
-                aria-label={t.decreaseTextSize}
-              >
-                A−
-              </button>
-              <button
-                type="button"
-                class="size-btn"
-                disabled={fontSize >= MAX_FONT}
-                onClick={() => onFontSizeChange(Math.min(MAX_FONT, fontSize + 2))}
-                aria-label={t.increaseTextSize}
-              >
-                A+
-              </button>
-            </div>
-          </div>
+          <TextSizeControl
+            label={t.textSize}
+            fontSize={fontSize}
+            showPreview={false}
+            onChange={onFontSizeChange}
+          />
         </ActionSheet>
       </main>
     </>

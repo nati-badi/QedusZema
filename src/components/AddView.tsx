@@ -218,7 +218,7 @@ export function AddView({
           {drafts.length > 0 && (
             <button
               type="button"
-              class="ghost-btn compact"
+              class="text-link-btn"
               disabled={publishing}
               onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
             >
@@ -328,22 +328,20 @@ export function AddView({
                       </span>
                     </div>
                     <div class="draft-row-meta">
-                      {!isDelete && (
-                        <span class={`length-badge ${stats.length}`}>
-                          {stats.length === "short" ? t.shortLabel : t.longLabel}
-                        </span>
-                      )}
-                      {draft.versions.length > 1 && (
-                        <span class="meta-chip">
-                          {t.versionsCount(draft.versions.length)}
-                        </span>
-                      )}
-                      {hasAudio && (
-                        <span class="meta-chip">{t.hasAudio}</span>
-                      )}
-                      <span class="draft-row-time">
-                        {formatDraftTime(draft.updatedAt)}
-                      </span>
+                      {[
+                        !isDelete
+                          ? stats.length === "short"
+                            ? t.shortLabel
+                            : t.longLabel
+                          : null,
+                        draft.versions.length > 1
+                          ? t.versionsCount(draft.versions.length)
+                          : null,
+                        hasAudio ? t.hasAudio : null,
+                        formatDraftTime(draft.updatedAt),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </div>
                   </button>
 

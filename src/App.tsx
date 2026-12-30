@@ -146,7 +146,7 @@ export function App() {
   const [amharicFont, setAmharicFont] = useState<AmharicFont>(() =>
     readStored(
       STORAGE_AM_FONT,
-      ["default", "balderasu", "nokia", "mulat", "chiret"] as const,
+      ["default", "balderasu", "nokia", "chiret"] as const,
       "default"
     )
   );
@@ -157,6 +157,22 @@ export function App() {
 
   const [rawMuzmurs, setRawMuzmurs] = useState<Muzmur[]>([]);
   const [builtInPlaylists, setBuiltInPlaylists] = useState<Playlist[]>([]);
+  const [builtInChanges, setBuiltInChanges] = useState<
+    Record<string, { added: string[]; removed: string[] }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("qz_builtin_playlist_changes");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return parsed as Record<string, { added: string[]; removed: string[] }>;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -725,9 +741,75 @@ export function App() {
     prevPlaylistIdRef.current = selectedPlaylistId;
   }, [selectedPlaylistId]);
 
+  const effectiveBuiltInPlaylists = useMemo(
+    () =>
+      builtInPlaylists.map((pl) => {
+        const diff = builtInChanges[pl.id];
+        if (!diff) return pl;
+        const removedSet = new Set(diff.removed ?? []);
+        const merged = pl.muzmurIds.filter((id) => !removedSet.has(id));
+        for (const id of diff.added ?? []) {
+          if (!merged.includes(id)) merged.push(id);
+        }
+        return { ...pl, muzmurIds: merged };
+      }),
+    [builtInPlaylists, builtInChanges]
+  );
+
+  const handleToggleInAnyPlaylist = useCallback(
+    (playlistId: string, versionId: string, muzmurId?: string) => {
+      const origBuiltIn = builtInPlaylists.find((p) => p.id === playlistId);
+      if (!origBuiltIn) {
+        userData.toggleMuzmurInPlaylist(playlistId, versionId);
+        return;
+      }
+      const matchIds = muzmurId && muzmurId !== versionId ? [versionId, muzmurId] : [versionId];
+      setBuiltInChanges((prev) => {
+        const cur = prev[playlistId] ?? { added: [], removed: [] };
+        const inOrig = matchIds.some((id) => origBuiltIn.muzmurIds.includes(id));
+        const inAdded = matchIds.some((id) => cur.added.includes(id));
+        const inRemoved = matchIds.some((id) => cur.removed.includes(id));
+        const currentlyChecked = (inOrig && !inRemoved) || inAdded;
+
+        let nextAdded = cur.added.filter((id) => !matchIds.includes(id));
+        let nextRemoved = cur.removed.filter((id) => !matchIds.includes(id));
+
+        if (currentlyChecked) {
+          // Remove from playlist
+          if (inOrig) {
+            for (const id of matchIds) {
+              if (origBuiltIn.muzmurIds.includes(id) && !nextRemoved.includes(id)) {
+                nextRemoved.push(id);
+              }
+            }
+          }
+        } else {
+          // Add to playlist
+          if (!inOrig) {
+            nextAdded.push(versionId);
+          }
+        }
+
+        const next = { ...prev };
+        if (nextAdded.length === 0 && nextRemoved.length === 0) {
+          delete next[playlistId];
+        } else {
+          next[playlistId] = { added: nextAdded, removed: nextRemoved };
+        }
+        try {
+          localStorage.setItem("qz_builtin_playlist_changes", JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+    },
+    [builtInPlaylists, userData]
+  );
+
   const allPlaylists = useMemo(
-    () => [...builtInPlaylists, ...userData.playlists],
-    [builtInPlaylists, userData.playlists]
+    () => [...effectiveBuiltInPlaylists, ...userData.playlists],
+    [effectiveBuiltInPlaylists, userData.playlists]
   );
 
   const activePlaylist = useMemo(
@@ -1170,7 +1252,7 @@ export function App() {
           ) : activeTab === "playlists" ? (
             <PlaylistsView
               t={t}
-              playlists={[...builtInPlaylists, ...userData.playlists]}
+              playlists={[...effectiveBuiltInPlaylists, ...userData.playlists]}
               muzmurs={muzmurs}
               selectedPlaylistId={selectedPlaylistId}
               onSelectPlaylistId={handleSelectPlaylistId}
@@ -1239,8 +1321,11 @@ export function App() {
         t={t}
         target={playlistSheetTarget}
         playlists={userData.playlists}
+        builtInPlaylists={effectiveBuiltInPlaylists}
+        originalBuiltInPlaylists={builtInPlaylists}
+        isAdmin={admin.isAdmin}
         onClose={() => setPlaylistSheetTarget(null)}
-        onToggleInPlaylist={userData.toggleMuzmurInPlaylist}
+        onToggleInPlaylist={handleToggleInAnyPlaylist}
         onCreatePlaylist={userData.createPlaylist}
       />
 

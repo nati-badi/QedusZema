@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import type { AmharicFont, Language, ThemeMode } from "../types";
 import type { Strings } from "../i18n";
+import { TextSizeControl } from "./TextSizeControl";
 import type { AdminState } from "../hooks/useAdmin";
 import type { DownloadsState } from "../hooks/useDownloads";
 import { DEFAULT_GITHUB_REPO } from "../utils/githubPublish";
@@ -30,8 +31,6 @@ interface SettingsViewProps {
   admin: AdminState;
 }
 
-const MIN_FONT = 15;
-const MAX_FONT = 28;
 
 export function SettingsView({
   t,
@@ -192,55 +191,57 @@ export function SettingsView({
               </div>
             </div>
 
-            <div class="settings-row">
-              <span class="settings-label">{t.amharicFontLabel}</span>
-              <div class="segmented" role="group" aria-label={t.amharicFontLabel}>
-                {(
-                  [
-                    { id: "default", label: t.fontDefault },
-                    { id: "balderasu", label: "Balderasu" },
-                    { id: "nokia", label: "Nokia" },
-                    { id: "mulat", label: "Mulat" },
-                    { id: "chiret", label: "Chiret" },
-                  ] as { id: AmharicFont; label: string }[]
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    class={`seg-btn ${amharicFont === f.id ? "active" : ""}`}
-                    aria-pressed={amharicFont === f.id}
-                    onClick={() => onAmharicFontChange(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+            <div class="appearance-typo-card">
+              <div class="appearance-typo-section">
+                <div class="text-size-picker-head">
+                  <span class="text-size-picker-label">{t.amharicFontLabel}</span>
+                  <span class="text-size-picker-value">
+                    {amharicFont === "default"
+                      ? t.fontDefault
+                      : amharicFont === "balderasu"
+                      ? "Balderasu"
+                      : amharicFont === "nokia"
+                      ? "Nokia"
+                      : "Chiret"}
+                  </span>
+                </div>
+                <div class="appearance-font-pills" role="group" aria-label={t.amharicFontLabel}>
+                  {(
+                    [
+                      { id: "default", label: t.fontDefault },
+                      { id: "balderasu", label: "Balderasu" },
+                      { id: "nokia", label: "Nokia" },
+                      { id: "chiret", label: "Chiret" },
+                    ] as { id: AmharicFont; label: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      class={`appearance-font-pill ${amharicFont === f.id ? "active" : ""}`}
+                      aria-pressed={amharicFont === f.id}
+                      onClick={() => onAmharicFontChange(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div class="settings-row">
-              <span class="settings-label">
-                {t.textSize} ({fontSize}px)
-              </span>
-              <div class="text-size-controls">
-                <button
-                  type="button"
-                  class="size-btn"
-                  disabled={fontSize <= MIN_FONT}
-                  onClick={() => onFontSizeChange(Math.max(MIN_FONT, fontSize - 2))}
-                  aria-label={t.decreaseTextSize}
-                >
-                  A−
-                </button>
-                <button
-                  type="button"
-                  class="size-btn"
-                  disabled={fontSize >= MAX_FONT}
-                  onClick={() => onFontSizeChange(Math.min(MAX_FONT, fontSize + 2))}
-                  aria-label={t.increaseTextSize}
-                >
-                  A+
-                </button>
-              </div>
+              <TextSizeControl
+                label={t.textSize}
+                fontSize={fontSize}
+                fontLabel={
+                  amharicFont === "default"
+                    ? t.fontDefault
+                    : amharicFont === "balderasu"
+                    ? "Balderasu"
+                    : amharicFont === "nokia"
+                    ? "Nokia"
+                    : "Chiret"
+                }
+                showPreview
+                onChange={onFontSizeChange}
+              />
             </div>
 
           </section>
@@ -355,6 +356,7 @@ export function SettingsView({
             <h3 class="settings-card-title">{t.aboutSection}</h3>
             <p class="about-text">{t.aboutDescription}</p>
             <p class="about-privacy">{t.aboutPrivacy}</p>
+            <p class="about-credit">{t.aboutCredit}</p>
           </section>
         </main>
       </>
@@ -518,7 +520,6 @@ export function SettingsView({
                   </details>
                 </div>
 
-                <hr class="action-menu-divider" />
                 <button
                   type="button"
                   class="danger-btn compact"
