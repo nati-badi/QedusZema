@@ -6294,50 +6294,79 @@ textarea:focus-visible,
   gap: 10px;
 }
 
-/* Today's Ethiopian Feast banner */
+/* Today's Ethiopian Feast banner (Illuminated Artwork Hero) */
 .feast-banner {
+  position: relative;
   width: 100%;
+  min-height: 128px;
   margin: 0 0 14px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--sky-fill) 32%, var(--border));
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--sky-fill) 14%, var(--surface)),
-    var(--surface)
-  );
-  color: var(--text);
+  padding: 20px 20px;
+  border-radius: 18px;
+  border: none;
+  background: #1B1917;
+  color: #FFFFFF;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-end;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.feast-banner:active {
+  transform: scale(0.99);
+}
+
+.feast-banner-bg {
+  position: absolute;
+  inset: 0;
+  background-position: right 18%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+
+.feast-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    95deg,
+    #141210 0%,
+    rgba(20, 18, 16, 0.92) 45%,
+    rgba(20, 18, 16, 0.36) 80%,
+    rgba(20, 18, 16, 0.18) 100%
+  );
+  pointer-events: none;
 }
 
 .feast-banner-meta {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   min-width: 0;
 }
 
 .feast-banner-date {
-  font-size: 0.76rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  color: var(--sky-text);
-  letter-spacing: 0.02em;
+  color: #E2BA6F;
+  letter-spacing: 0.03em;
 }
 
 .feast-banner-title {
-  font-size: 1.02rem;
+  font-size: 1.45rem;
   font-weight: 700;
-  color: var(--text);
+  color: #FFFFFF;
+  line-height: 1.2;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
 }
 
 .feast-banner-sub {
-  font-size: 0.84rem;
-  color: var(--text-muted);
+  font-size: 0.86rem;
+  color: rgba(243, 239, 233, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

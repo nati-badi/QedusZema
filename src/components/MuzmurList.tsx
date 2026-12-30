@@ -475,7 +475,10 @@ export function MuzmurList({
           </div>
         )}
 
-        {!searchQuery && activeFilterCount === 0 && recentMuzmurs.length > 0 && (
+        {!searchQuery &&
+          !(searchFocused && recentSearches.length > 0) &&
+          activeFilterCount === 0 &&
+          recentMuzmurs.length > 0 && (
           <div class="recent-strip" aria-label="Recently viewed">
             <div class="recent-strip-head">
               <span class="recent-strip-label">Recent</span>

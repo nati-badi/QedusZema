@@ -5,7 +5,7 @@ import { findVersionById, getVersions, toPlayerTrack } from "../utils/muzmur";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { AlphaIndexRail, getAlphaGroupKey } from "./AlphaIndexRail";
-import { PlaylistCover } from "./PlaylistCover";
+import { PlaylistCover, getPlaylistCoverPhotoUrl } from "./PlaylistCover";
 import { useBackButton } from "../hooks/useBackButton";
 import { confirmAction } from "./ConfirmDialog";
 import { getSuggestedFeastPlaylist } from "../utils/ethiopianCalendar";
@@ -672,36 +672,30 @@ export function PlaylistsView({
         </button>
       </div>
 
-      {playlistTab === "builtin" && feastSuggestion && (
-        <button
-          type="button"
-          class="feast-banner"
-          onClick={() => onSelectPlaylistId(feastSuggestion.playlist.id)}
-        >
-          <div class="feast-banner-meta">
-            <span class="feast-banner-date">
-              {feastSuggestion.ethDate.monthNameAm} {feastSuggestion.ethDate.day} ·{" "}
-              {feastSuggestion.ethDate.monthNameEn} {feastSuggestion.ethDate.day}
-            </span>
-            <span class="feast-banner-title">{feastSuggestion.labelAm}</span>
-            <span class="feast-banner-sub">{feastSuggestion.playlist.name}</span>
-          </div>
-          <svg
-            class="row-chevron"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      {playlistTab === "builtin" && feastSuggestion && (() => {
+        const coverUrl = getPlaylistCoverPhotoUrl(feastSuggestion.playlist.cover);
+        return (
+          <button
+            type="button"
+            class="feast-banner"
+            onClick={() => onSelectPlaylistId(feastSuggestion.playlist.id)}
           >
-            <path d="M9 18l6-6-6-6" />
-          </svg>
-        </button>
-      )}
+            <span
+              class="feast-banner-bg"
+              aria-hidden="true"
+              style={coverUrl ? { backgroundImage: `url("${coverUrl}")` } : undefined}
+            />
+            <span class="feast-banner-scrim" aria-hidden="true" />
+            <div class="feast-banner-meta">
+              <span class="feast-banner-date">
+                {feastSuggestion.ethDate.monthNameAm} {feastSuggestion.ethDate.day}
+              </span>
+              <span class="feast-banner-title">{feastSuggestion.labelAm}</span>
+              <span class="feast-banner-sub">{feastSuggestion.playlist.name}</span>
+            </div>
+          </button>
+        );
+      })()}
 
       {visibleTopLevel.length === 0 ? (
         <div class="empty-state">

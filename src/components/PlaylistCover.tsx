@@ -40,6 +40,11 @@ const COVER_PHOTOS: Record<string, string> = {
   children: "covers/children.jpg",
 };
 
+export function getPlaylistCoverPhotoUrl(cover?: string): string | null {
+  if (!cover || !COVER_PHOTOS[cover]) return null;
+  return `${BASE_URL}${COVER_PHOTOS[cover]}`;
+}
+
 interface CoverTheme {
   bg: [string, string];
   accent: string;
