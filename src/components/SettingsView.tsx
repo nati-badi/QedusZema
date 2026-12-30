@@ -33,6 +33,8 @@ interface SettingsViewProps {
   admin: AdminState;
   onExportBackup: () => UserBackupPayload;
   onImportBackup: (raw: unknown) => Promise<ImportBackupResult>;
+  canInstallApp?: boolean;
+  onInstallApp?: () => void;
 }
 
 
@@ -53,6 +55,8 @@ export function SettingsView({
   admin,
   onExportBackup,
   onImportBackup,
+  canInstallApp,
+  onInstallApp,
 }: SettingsViewProps) {
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<{
@@ -773,6 +777,28 @@ export function SettingsView({
       <div class="section-header">
         <h2 class="section-title">{t.settingsTitle}</h2>
       </div>
+
+      {canInstallApp && onInstallApp && (
+        <section class="settings-card install-app-card" aria-label="Install app">
+          <div class="backup-card-head">
+            <h3 class="backup-card-title">
+              {language === "am" ? "መተግበሪያውን ይጫኑ" : "Install Qedus Zema"}
+            </h3>
+            <p class="backup-card-sub">
+              {language === "am"
+                ? "ያለ ኢንተርኔት በፍጥነት ለመክፈት ወደ ስልክዎ መነሻ ገጽ ያክሉ።"
+                : "Add to your home screen for instant offline access."}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="primary-btn compact"
+            onClick={onInstallApp}
+          >
+            {language === "am" ? "አሁን ጫን" : "Install App"}
+          </button>
+        </section>
+      )}
 
       <ul class="settings-group-list" role="list">
         {sections.map((sec) => (

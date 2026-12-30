@@ -49,6 +49,9 @@ interface MuzmurListProps {
   categoryFilter: CategoryFilter;
   onCategoryFilterChange: (c: CategoryFilter) => void;
   onSelectMuzmur: (m: Muzmur, versionId?: string) => void;
+  recentMuzmurs?: Muzmur[];
+  recentSearches?: string[];
+  onClearRecentSearches?: () => void;
 }
 
 const PAGE_SIZE = 50;
@@ -78,6 +81,9 @@ export function MuzmurList({
   categoryFilter,
   onCategoryFilterChange,
   onSelectMuzmur,
+  recentMuzmurs = [],
+  recentSearches = [],
+  onClearRecentSearches,
 }: MuzmurListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -437,6 +443,57 @@ export function MuzmurList({
           </div>
           <div class="command-search-accent" aria-hidden="true" />
         </div>
+
+        {!searchQuery && searchFocused && recentSearches.length > 0 && (
+          <div class="recent-strip" aria-label="Recent searches">
+            <div class="recent-strip-head">
+              <span class="recent-strip-label">Recent searches</span>
+              {onClearRecentSearches && (
+                <button
+                  type="button"
+                  class="recent-clear-btn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onClearRecentSearches}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div class="recent-chips">
+              {recentSearches.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  class="recent-chip"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onSearchChange(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!searchQuery && activeFilterCount === 0 && recentMuzmurs.length > 0 && (
+          <div class="recent-strip" aria-label="Recently viewed">
+            <div class="recent-strip-head">
+              <span class="recent-strip-label">Recent</span>
+            </div>
+            <div class="recent-chips">
+              {recentMuzmurs.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  class="recent-chip"
+                  onClick={() => onSelectMuzmur(m)}
+                >
+                  {m.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {(activeFilterCount > 0 || searchQuery) && (
           <div class="active-filters-row">

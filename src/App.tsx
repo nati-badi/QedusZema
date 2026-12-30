@@ -76,6 +76,27 @@ const STORAGE_THEME = "qz_theme";
 const STORAGE_AM_FONT = "qz_am_font";
 const STORAGE_LANG = "qz_lang";
 const STORAGE_FONT_SIZE = "qz_font_size";
+const STORAGE_RECENT_MUZMURS = "qz_recent_muzmurs";
+const STORAGE_RECENT_SEARCHES = "qz_recent_searches";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+function readStoredStringList(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+    }
+  } catch {
+    // Ignore
+  }
+  return [];
+}
 
 interface SelectedRoute {
   id: string;
@@ -184,6 +205,14 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>("playlists");
   const [searchQuery, setSearchQuery] = useState("");
+  const [recentMuzmurIds, setRecentMuzmurIds] = useState<string[]>(() =>
+    readStoredStringList(STORAGE_RECENT_MUZMURS)
+  );
+  const [recentSearches, setRecentSearches] = useState<string[]>(() =>
+    readStoredStringList(STORAGE_RECENT_SEARCHES)
+  );
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [settingsSection, setSettingsSection] =
@@ -257,6 +286,50 @@ export function App() {
   // Request persistent storage so the browser keeps cached audio & data
   useEffect(() => {
     void requestPersistentStorage();
+  }, []);
+
+  // Capture Android/Desktop PWA install prompt
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = useCallback(async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+    }
+  }, [installPrompt]);
+
+  const recentMuzmurs = useMemo(() => {
+    if (recentMuzmurIds.length === 0 || muzmurs.length === 0) return [];
+    const byId = new Map(muzmurs.map((m) => [m.id, m]));
+    const list: Muzmur[] = [];
+    for (const id of recentMuzmurIds) {
+      const m = byId.get(id);
+      if (m) list.push(m);
+    }
+    return list;
+  }, [muzmurs, recentMuzmurIds]);
+
+  const clearRecentSearches = useCallback(() => {
+    setRecentSearches([]);
+    try {
+      localStorage.removeItem(STORAGE_RECENT_SEARCHES);
+    } catch {
+      // Ignore
+    }
   }, []);
 
   // Track online / offline state
@@ -761,6 +834,27 @@ export function App() {
     if (!wasOpen) {
       lyricsReturnScrollRef.current = window.scrollY;
     }
+    setRecentMuzmurIds((prev) => {
+      const next = [m.id, ...prev.filter((id) => id !== m.id)].slice(0, 6);
+      try {
+        localStorage.setItem(STORAGE_RECENT_MUZMURS, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+    const q = searchQuery.trim();
+    if (q.length >= 2) {
+      setRecentSearches((prev) => {
+        const next = [q, ...prev.filter((s) => s !== q)].slice(0, 6);
+        try {
+          localStorage.setItem(STORAGE_RECENT_SEARCHES, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+    }
     setDeleteError(null);
     setSelectedRoute({ id: m.id, versionId: targetVersionId });
     if (wasOpen) {
@@ -1183,8 +1277,15 @@ export function App() {
       )}
 
       {loading ? (
-        <main class="page-container">
-          <div class="status-box">{t.loading}</div>
+        <main class="page-container" aria-busy="true" aria-label={t.loading}>
+          <div class="skeleton-list">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} class="skeleton-row">
+                <div class="skeleton-line skeleton-title" />
+                <div class="skeleton-line skeleton-sub" />
+              </div>
+            ))}
+          </div>
         </main>
       ) : error ? (
         <main class="page-container">
@@ -1361,6 +1462,8 @@ export function App() {
               admin={admin}
               onExportBackup={userData.exportUserData}
               onImportBackup={userData.importUserData}
+              canInstallApp={Boolean(installPrompt)}
+              onInstallApp={() => void handleInstallApp()}
             />
           ) : (
             <MuzmurList
@@ -1374,6 +1477,9 @@ export function App() {
               categoryFilter={categoryFilter}
               onCategoryFilterChange={setCategoryFilter}
               onSelectMuzmur={openMuzmur}
+              recentMuzmurs={recentMuzmurs}
+              recentSearches={recentSearches}
+              onClearRecentSearches={clearRecentSearches}
             />
           )}
         </div>
