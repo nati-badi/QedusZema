@@ -108,8 +108,10 @@ export interface PlayerState {
   currentIndex: number;
   sleepTimerMode: SleepTimerMode;
   sleepTimerRemainingSec: number | null;
+  loopStart: number | null;
+  loopEnd: number | null;
   playTrack: (track: PlayerTrack) => void;
-  playQueue: (tracks: PlayerTrack[], startVersionId?: string) => void;
+  playQueue: (tracks: PlayerTrack[], startVersionId?: string, options?: { shuffle?: boolean }) => void;
   playFromQueue: (index: number) => void;
   reorderQueue: (fromIndex: number, toIndex: number) => void;
   togglePlayPause: () => void;
@@ -123,6 +125,8 @@ export interface PlayerState {
   toggleShuffle: () => void;
   cycleSleepTimer: () => void;
   cycleSpeed: () => void;
+  toggleLoopPoint: () => void;
+  clearLoop: () => void;
   setVolume: (vol: number) => void;
   toggleMute: () => void;
   retry: () => void;
@@ -146,6 +150,12 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(readStoredRepeat);
+  const [loopStart, setLoopStart] = useState<number | null>(null);
+  const [loopEnd, setLoopEnd] = useState<number | null>(null);
+  const loopStartRef = useRef<number | null>(null);
+  loopStartRef.current = loopStart;
+  const loopEndRef = useRef<number | null>(null);
+  loopEndRef.current = loopEnd;
   const [autoNext, setAutoNext] = useState<boolean>(readStoredAutoNext);
   const [shuffle, setShuffle] = useState<boolean>(readStoredShuffle);
   const [sleepTimerMode, setSleepTimerMode] = useState<SleepTimerMode>(null);
@@ -379,16 +389,39 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   );
 
   const playQueue = useCallback(
-    (tracks: PlayerTrack[], startVersionId?: string) => {
+    (tracks: PlayerTrack[], startVersionId?: string, options?: { shuffle?: boolean }) => {
       if (tracks.length === 0) return;
+      if (options?.shuffle !== undefined) {
+        setShuffle(options.shuffle);
+      }
       setCustomQueueVersionIds(tracks.map((t) => t.versionId));
       const first =
         (startVersionId
           ? tracks.find((t) => t.versionId === startVersionId)
           : null) ?? tracks[0];
+      const audio = audioRef.current;
+      if (
+        audio &&
+        currentTrack &&
+        currentTrack.versionId === first.versionId &&
+        currentTrack.audio.url === first.audio.url &&
+        !error
+      ) {
+        if (audio.paused) {
+          const playPromise = audio.play();
+          if (playPromise) {
+            playPromise.catch(() => {
+              setIsPlaying(false);
+              setIsLoading(false);
+              setError(true);
+            });
+          }
+        }
+        return;
+      }
       loadAndPlay(first);
     },
-    [loadAndPlay]
+    [currentTrack, error, loadAndPlay]
   );
 
   const playFromQueue = useCallback(
@@ -621,6 +654,15 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     };
 
     const onTimeUpdate = () => {
+      if (
+        loopStartRef.current !== null &&
+        loopEndRef.current !== null &&
+        audio.currentTime >= loopEndRef.current
+      ) {
+        audio.currentTime = loopStartRef.current;
+        setCurrentTime(loopStartRef.current);
+        return;
+      }
       setCurrentTime(audio.currentTime);
       const vid = currentVersionIdRef.current;
       if (vid && Math.abs(audio.currentTime - lastSavedTimeRef.current) >= 3) {
@@ -769,6 +811,39 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     };
   }, [currentTrack, appName, prevTrack, nextTrack, seekBy, seekTo]);
 
+  useEffect(() => {
+    setLoopStart(null);
+    setLoopEnd(null);
+  }, [currentTrack?.versionId]);
+
+  const toggleLoopPoint = useCallback(() => {
+    const audio = audioRef.current;
+    const now = audio ? audio.currentTime : 0;
+    if (loopStartRef.current === null) {
+      setLoopStart(now);
+      setLoopEnd(null);
+    } else if (loopEndRef.current === null) {
+      if (now > loopStartRef.current + 0.5) {
+        setLoopEnd(now);
+        if (audio) {
+          audio.currentTime = loopStartRef.current;
+          setCurrentTime(loopStartRef.current);
+        }
+      } else {
+        setLoopStart(null);
+        setLoopEnd(null);
+      }
+    } else {
+      setLoopStart(null);
+      setLoopEnd(null);
+    }
+  }, []);
+
+  const clearLoop = useCallback(() => {
+    setLoopStart(null);
+    setLoopEnd(null);
+  }, []);
+
   const hasPrevious =
     playableQueue.length > 0 && (currentIndex > 0 || repeatMode === "all");
   const hasNext =
@@ -794,6 +869,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     currentIndex,
     sleepTimerMode,
     sleepTimerRemainingSec,
+    loopStart,
+    loopEnd,
     playTrack,
     playQueue,
     playFromQueue,
@@ -809,6 +886,8 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     toggleShuffle,
     cycleSleepTimer,
     cycleSpeed,
+    toggleLoopPoint,
+    clearLoop,
     setVolume,
     toggleMute,
     retry,

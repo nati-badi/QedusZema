@@ -131,7 +131,32 @@ export function FullPlayer({
     <>
       <div class="sheet-grabber" aria-hidden="true" />
       <div class="full-player-header">
-        <span aria-hidden="true" />
+        <button
+          type="button"
+          class={`full-player-header-pill full-player-close-btn ${player.loopStart !== null ? "active" : ""}`}
+          onClick={player.toggleLoopPoint}
+          aria-pressed={player.loopStart !== null}
+          aria-label={
+            player.loopStart === null
+              ? "Set A-B loop start"
+              : player.loopEnd === null
+              ? "Set A-B loop end"
+              : "Clear A-B loop"
+          }
+          title={
+            player.loopStart === null
+              ? "A–B Loop"
+              : player.loopEnd === null
+              ? `A ${formatTime(player.loopStart)} → Tap for B`
+              : `${formatTime(player.loopStart)} – ${formatTime(player.loopEnd)}`
+          }
+        >
+          {player.loopStart === null
+            ? "A–B"
+            : player.loopEnd === null
+            ? "A →"
+            : "A–B"}
+        </button>
 
         <span class="full-player-heading">{t.nowPlaying}</span>
 
@@ -218,13 +243,51 @@ export function FullPlayer({
               }
             }}
           >
+            {duration > 0 && player.loopStart !== null && (
+              <>
+                {player.loopEnd !== null && (
+                  <div
+                    class="waveform-loop-range"
+                    aria-hidden="true"
+                    style={{
+                      left: `${Math.max(0, Math.min(100, (player.loopStart / duration) * 100))}%`,
+                      width: `${Math.max(1, ((player.loopEnd - player.loopStart) / duration) * 100)}%`,
+                    }}
+                  />
+                )}
+                <div
+                  class="waveform-loop-marker"
+                  aria-hidden="true"
+                  style={{
+                    left: `${Math.max(0, Math.min(100, (player.loopStart / duration) * 100))}%`,
+                  }}
+                />
+                {player.loopEnd !== null && (
+                  <div
+                    class="waveform-loop-marker"
+                    aria-hidden="true"
+                    style={{
+                      left: `${Math.max(0, Math.min(100, (player.loopEnd / duration) * 100))}%`,
+                    }}
+                  />
+                )}
+              </>
+            )}
             {waveBars.map((height, idx) => {
               const isHead = idx === headIndex;
               const isPlayed = headIndex >= 0 && idx < headIndex;
+              const barPct = waveBars.length > 1 ? idx / (waveBars.length - 1) : 0;
+              const barTime = duration > 0 ? barPct * duration : -1;
+              const inLoop =
+                duration > 0 &&
+                player.loopStart !== null &&
+                player.loopEnd !== null &&
+                barTime >= player.loopStart &&
+                barTime <= player.loopEnd;
               return (
                 <span
                   key={idx}
-                  class={`waveform-bar ${isPlayed ? "played" : ""} ${isHead ? "head" : ""}`}
+                  class={`waveform-bar ${isPlayed ? "played" : ""} ${isHead ? "head" : ""} ${inLoop ? "in-loop" : ""}`}
                   style={{ height: `${isHead ? 100 : height}%` }}
                   aria-hidden="true"
                 />

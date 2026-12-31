@@ -2018,7 +2018,7 @@ textarea {
 }
 
 .full-player-header-pill {
-  justify-self: end;
+  justify-self: start;
   height: 32px;
   padding: 0 11px;
   border-radius: 999px;
@@ -2134,6 +2134,7 @@ textarea {
 }
 
 .waveform-slider {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -2144,6 +2145,27 @@ textarea {
   user-select: none;
   -webkit-user-select: none;
   outline: none;
+}
+
+.waveform-loop-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  pointer-events: none;
+}
+
+.waveform-loop-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--sky-fill);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .waveform-slider.disabled {
@@ -2160,6 +2182,10 @@ textarea {
   border-radius: 999px;
   background: var(--border);
   transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.waveform-bar.in-loop:not(.played):not(.head) {
+  background: color-mix(in srgb, var(--sky-fill) 42%, var(--border));
 }
 
 .waveform-bar.played {

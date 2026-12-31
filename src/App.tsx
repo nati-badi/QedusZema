@@ -683,9 +683,9 @@ export function App() {
   );
 
   const handlePlayAll = useCallback(
-    (tracks: PlayerTrack[]) => {
+    (tracks: PlayerTrack[], options?: { shuffle?: boolean }) => {
       if (tracks.length === 0) return;
-      player.playQueue(tracks);
+      player.playQueue(tracks, undefined, options);
       const first = tracks[0];
       const dlItem = { id: first.versionId, audio: first.audio };
       if (isOnline && !downloads.isDownloaded(dlItem)) {

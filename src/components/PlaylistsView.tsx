@@ -22,7 +22,7 @@ interface PlaylistsViewProps {
   onRemoveFromPlaylist: (playlistId: string, muzmurId: string) => void;
   onReorderInPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
   onSelectMuzmur: (m: Muzmur, versionId?: string) => void;
-  onPlayAll: (tracks: PlayerTrack[]) => void;
+  onPlayAll: (tracks: PlayerTrack[], options?: { shuffle?: boolean }) => void;
 }
 
 interface ResolvedPlaylistEntry {
@@ -332,16 +332,40 @@ export function PlaylistsView({
                     : t.playlistCount(items.length)}
                 </span>
                 {playableTracks.length > 0 && (
-                  <button
-                    type="button"
-                    class="lyrics-play-btn"
-                    onClick={() => onPlayAll(playableTracks)}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M8 5.14v14l11-7-11-7z" />
-                    </svg>
-                    <span>{t.playAll}</span>
-                  </button>
+                  <div class="playlist-play-actions">
+                    <button
+                      type="button"
+                      class="top-bar-icon-btn"
+                      onClick={() => {
+                        const shuffled = [...playableTracks];
+                        for (let i = shuffled.length - 1; i > 0; i--) {
+                          const j = Math.floor(Math.random() * (i + 1));
+                          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                        }
+                        onPlayAll(shuffled, { shuffle: true });
+                      }}
+                      aria-label="Shuffle"
+                      title="Shuffle"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="16 3 21 3 21 8" />
+                        <line x1="4" y1="20" x2="21" y2="3" />
+                        <polyline points="21 16 21 21 16 21" />
+                        <line x1="15" y1="15" x2="21" y2="21" />
+                        <line x1="4" y1="4" x2="9" y2="9" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="lyrics-play-btn"
+                      onClick={() => onPlayAll(playableTracks, { shuffle: false })}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5.14v14l11-7-11-7z" />
+                      </svg>
+                      <span>{t.play}</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
