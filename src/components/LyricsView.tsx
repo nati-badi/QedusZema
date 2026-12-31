@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Muzmur, MuzmurVersion } from "../types";
+import type { Muzmur, MuzmurVersion, SyncedLyricCue } from "../types";
 import type { Strings } from "../i18n";
 import type { DownloadsState } from "../hooks/useDownloads";
 import { getVersions } from "../utils/muzmur";
 import { findActiveCueIndex, splitLyricWords } from "../utils/syncedLyrics";
+import { buildSyncShareUrl } from "../utils/syncShare";
 import { TopBar } from "./TopBar";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { SyncLyricsRecorder } from "./SyncLyricsRecorder";
 import { TextSizeControl } from "./TextSizeControl";
 import { normalizeAmharicForSearch } from "../utils/amharic";
 import { confirmAction } from "./ConfirmDialog";
@@ -34,6 +36,7 @@ interface LyricsViewProps {
   deleteError?: string | null;
   onPrevMuzmur?: () => void;
   onNextMuzmur?: () => void;
+  onSaveSyncedLyrics?: (versionId: string, cues: SyncedLyricCue[] | null) => void;
 }
 
 const MIN_FONT = 15;
@@ -98,9 +101,12 @@ export function LyricsView({
   deleteError,
   onPrevMuzmur,
   onNextMuzmur,
+  onSaveSyncedLyrics,
 }: LyricsViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [syncCopied, setSyncCopied] = useState(false);
+  const [syncRecorderOpen, setSyncRecorderOpen] = useState(false);
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const [pinchFontBadge, setPinchFontBadge] = useState<number | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -357,6 +363,36 @@ export function LyricsView({
     }
   };
 
+  const handleShareSync = async () => {
+    if (!syncedCues || syncedCues.length === 0) return;
+    const url = buildSyncShareUrl({
+      muzmurId: muzmur.id,
+      versionId: activeVersion.id,
+      cues: syncedCues,
+    });
+    if (!url) return;
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${muzmur.title} — ${t.syncedLyricsBadge}`,
+          url,
+        });
+        setMenuOpen(false);
+        return;
+      } catch {
+        // Fall through to clipboard if cancelled or unsupported
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setSyncCopied(true);
+      window.setTimeout(() => setSyncCopied(false), 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
   const menuItems: ActionSheetItem[] = [
     {
       id: "share",
@@ -389,6 +425,43 @@ export function LyricsView({
       },
     },
   ];
+
+  const hasSyncedCues = Boolean(syncedCues && syncedCues.length > 0);
+
+  if (activeVersion.audio && onSaveSyncedLyrics) {
+    menuItems.push({
+      id: "sync-lyrics",
+      label: t.syncLyricsAction,
+      detail: hasSyncedCues ? t.syncedLyricsBadge : undefined,
+      active: hasSyncedCues,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <polyline points="12 7 12 12 15 14" />
+        </svg>
+      ),
+      onClick: () => {
+        setMenuOpen(false);
+        setSyncRecorderOpen(true);
+      },
+    });
+  }
+
+  if (hasSyncedCues) {
+    menuItems.push({
+      id: "share-sync",
+      label: syncCopied ? t.copiedSyncLink : t.shareSync,
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+      ),
+      onClick: () => {
+        void handleShareSync();
+      },
+    });
+  }
 
   if (downloads && activeVersion.audio) {
     menuItems.push({
@@ -764,6 +837,22 @@ export function LyricsView({
             onChange={onFontSizeChange}
           />
         </ActionSheet>
+
+        {syncRecorderOpen && activeVersion.audio && onSaveSyncedLyrics && (
+          <SyncLyricsRecorder
+            t={t}
+            title={muzmur.title}
+            audioUrl={activeVersion.audio.url}
+            refrain={activeVersion.refrain}
+            verses={activeVersion.verses}
+            initialCues={syncedCues}
+            onSave={(cues) => {
+              onSaveSyncedLyrics(activeVersion.id, cues);
+              setSyncRecorderOpen(false);
+            }}
+            onClose={() => setSyncRecorderOpen(false)}
+          />
+        )}
       </main>
     </>
   );

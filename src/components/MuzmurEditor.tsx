@@ -289,14 +289,6 @@ export function MuzmurEditor({
   };
 
   // Manual buttons
-  const handleManualRefrain = () => {
-    setPreviewMode(false);
-    window.requestAnimationFrame(() => {
-      refrainRef.current?.focus();
-      refrainRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-  };
-
   const handleManualAddVerse = () => {
     setPreviewMode(false);
     const nextIdx = activeVersion.verses.length;
@@ -891,23 +883,6 @@ export function MuzmurEditor({
   // ===== EDITOR MODE =====
   const editorToolItems: ActionSheetItem[] = [
     {
-      id: "fullscreen",
-      label: t.fullscreenEdit,
-      disabled: publishing,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 3 21 3 21 9" />
-          <polyline points="9 21 3 21 3 15" />
-          <line x1="21" y1="3" x2="14" y2="10" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-      ),
-      onClick: () => {
-        setToolsMenuOpen(false);
-        setFullscreenField({ kind: "refrain" });
-      },
-    },
-    {
       id: "preview",
       label: t.previewAsStudent,
       disabled: publishing,
@@ -922,34 +897,6 @@ export function MuzmurEditor({
         setPreviewMode(true);
       },
     },
-    ...(activeAudioPreviewUrl && stats.lineCount > 0
-      ? [
-          {
-            id: "sync-lyrics",
-            label: t.syncOpenRecorder,
-            detail:
-              activeVersion.syncedLyrics && activeVersion.syncedLyrics.length > 0
-                ? t.syncCuesCount(activeVersion.syncedLyrics.length)
-                : undefined,
-            active: Boolean(
-              activeVersion.syncedLyrics && activeVersion.syncedLyrics.length > 0
-            ),
-            disabled: publishing,
-            icon: (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 12h2" />
-                <path d="M10 8v8" />
-                <path d="M14 5v14" />
-                <path d="M18 9v6" />
-              </svg>
-            ),
-            onClick: () => {
-              setToolsMenuOpen(false);
-              setSyncRecorderOpen(true);
-            },
-          } as ActionSheetItem,
-        ]
-      : []),
     {
       id: "scan",
       label: t.scanPhoto,
@@ -997,20 +944,6 @@ export function MuzmurEditor({
       },
     },
     {
-      id: "add-verse",
-      label: t.manualVerse,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      ),
-      onClick: () => {
-        setToolsMenuOpen(false);
-        handleManualAddVerse();
-      },
-    },
-    {
       id: "translation",
       label: t.manualTranslation,
       active: activeVersion.translationText !== null,
@@ -1041,21 +974,6 @@ export function MuzmurEditor({
       onClick: () => {
         setToolsMenuOpen(false);
         handleManualAddVersion();
-      },
-    },
-    {
-      id: "refrain",
-      label: t.manualRefrain,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="4" y1="6" x2="20" y2="6" />
-          <line x1="4" y1="12" x2="14" y2="12" />
-          <line x1="4" y1="18" x2="18" y2="18" />
-        </svg>
-      ),
-      onClick: () => {
-        setToolsMenuOpen(false);
-        handleManualRefrain();
       },
     },
   ];

@@ -53,7 +53,8 @@ import { SettingsView, type SettingsSectionId } from "./components/SettingsView"
 import { AddView } from "./components/AddView";
 import { MuzmurEditor } from "./components/MuzmurEditor";
 import { MoveVersionSheet } from "./components/MoveVersionSheet";
-import { ConfirmDialogHost } from "./components/ConfirmDialog";
+import { ConfirmDialogHost, confirmAction } from "./components/ConfirmDialog";
+import { decodeSyncPayload } from "./utils/syncShare";
 import {
   AddToPlaylistSheet,
   type PlaylistSheetTarget,
@@ -168,7 +169,11 @@ export function App() {
     readStored(STORAGE_LANG, ["en", "am"] as const, "en")
   );
   const [theme, setTheme] = useState<ThemeMode>(() =>
-    readStored(STORAGE_THEME, ["auto", "light", "dark"] as const, "auto")
+    readStored(
+      STORAGE_THEME,
+      ["auto", "light", "dark", "rose", "midnight"] as const,
+      "auto"
+    )
   );
   const [amharicFont, setAmharicFont] = useState<AmharicFont>(() =>
     readStored(
@@ -271,17 +276,38 @@ export function App() {
     draftsState.pruneStaleMoves(validIds);
   }, [draftsState.ready, rawMuzmurs, draftsState.localMoves.length, draftsState.pruneStaleMoves]);
 
+  const userData = useUserData();
+
   const muzmurs = useMemo(() => {
     const withMoves = applyLocalVersionMoves(rawMuzmurs, draftsState.localMoves);
     const withDrafts = admin.isAdmin
       ? applyLocalDrafts(withMoves, draftsState.drafts)
       : withMoves;
-    return sortMuzmursAmharic(withDrafts);
-  }, [rawMuzmurs, draftsState.localMoves, draftsState.drafts, admin.isAdmin]);
+    const syncKeys = Object.keys(userData.userSyncedLyrics);
+    const withUserSync =
+      syncKeys.length === 0
+        ? withDrafts
+        : withDrafts.map((m) => {
+            const hasTopMatch = userData.userSyncedLyrics[m.id];
+            const hasVersionMatch = m.versions?.some(
+              (v) => userData.userSyncedLyrics[v.id]
+            );
+            if (!hasTopMatch && !hasVersionMatch) return m;
+            return {
+              ...m,
+              syncedLyrics: hasTopMatch ?? m.syncedLyrics,
+              versions: m.versions?.map((v) =>
+                userData.userSyncedLyrics[v.id]
+                  ? { ...v, syncedLyrics: userData.userSyncedLyrics[v.id] }
+                  : v
+              ),
+            };
+          });
+    return sortMuzmursAmharic(withUserSync);
+  }, [rawMuzmurs, draftsState.localMoves, draftsState.drafts, admin.isAdmin, userData.userSyncedLyrics]);
 
   const player = usePlayer(muzmurs, t.appName);
   const downloads = useDownloads(muzmurs, isOnline);
-  const userData = useUserData();
 
   // Request persistent storage so the browser keeps cached audio & data
   useEffect(() => {
@@ -357,8 +383,16 @@ export function App() {
       const resolved =
         theme === "auto" ? (media.matches ? "dark" : "light") : theme;
       document.documentElement.setAttribute("data-theme", resolved);
-      document.documentElement.style.colorScheme = resolved;
-      const themeHex = resolved === "dark" ? "#121110" : "#F7F4EE";
+      document.documentElement.style.colorScheme =
+        resolved === "dark" || resolved === "midnight" ? "dark" : "light";
+      const themeHex =
+        resolved === "dark"
+          ? "#121110"
+          : resolved === "midnight"
+          ? "#0D131D"
+          : resolved === "rose"
+          ? "#FDF5F7"
+          : "#F7F4EE";
       document.documentElement.style.backgroundColor = themeHex;
       document.body.style.backgroundColor = themeHex;
       let meta = document.querySelector('meta[name="theme-color"]');
@@ -827,6 +861,38 @@ export function App() {
     }
     return null;
   }, [muzmurs, selectedRoute]);
+
+  const handledImportSyncRef = useRef(false);
+  useEffect(() => {
+    if (handledImportSyncRef.current || !userData.ready || muzmurs.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("importSync");
+    if (!raw) return;
+    handledImportSyncRef.current = true;
+
+    // Clean the URL so refreshing doesn't re-prompt
+    params.delete("importSync");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", cleanUrl);
+
+    const payload = decodeSyncPayload(raw);
+    if (!payload) return;
+    const found = muzmurs.find((m) => m.id === payload.muzmurId);
+    if (!found) return;
+
+    void (async () => {
+      const ok = await confirmAction({
+        title: t.importSyncTitle,
+        message: t.importSyncMessage(found.title),
+        confirmLabel: t.importSyncConfirm,
+        cancelLabel: t.cancel,
+      });
+      if (!ok) return;
+      userData.saveUserSyncedLyrics(payload.versionId, payload.cues);
+      openMuzmur(found, payload.versionId);
+    })();
+  }, [userData.ready, muzmurs, t, userData.saveUserSyncedLyrics]);
 
   const openMuzmur = (m: Muzmur, versionId?: string) => {
     const targetVersionId = versionId ?? null;
@@ -1341,6 +1407,7 @@ export function App() {
             setPlaylistSheetTarget({ muzmur, version })
           }
           downloads={downloads}
+          onSaveSyncedLyrics={userData.saveUserSyncedLyrics}
           onEdit={
             admin.isAdmin
               ? () =>
@@ -1418,7 +1485,6 @@ export function App() {
               }}
               onDeleteDraft={(id) => void draftsState.deleteDraft(id)}
               onPublishDrafts={handlePublishDraftsBatch}
-              onOpenMoveSheet={() => setMoveSheetState({ open: true })}
               onUndoMove={(id) => void draftsState.undoVersionMove(id)}
               onOpenMuzmur={(m) => openMuzmur(m)}
             />

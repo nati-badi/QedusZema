@@ -64,7 +64,7 @@ export type CategoryFilter =
   | "lyrics-only"
   | "downloaded"
   | "has-translation";
-export type ThemeMode = "auto" | "light" | "dark";
+export type ThemeMode = "auto" | "light" | "dark" | "rose" | "midnight";
 export type AmharicFont = "default" | "balderasu" | "nokia" | "chiret";
 export type Language = "en" | "am";
 export type RepeatMode = "off" | "all" | "one";

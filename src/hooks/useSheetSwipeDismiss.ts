@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { haptic } from "../utils/haptics";
 
-const DRAG_DEADZONE_PX = 8;
-const DISMISS_DISTANCE_PX = 84;
-const FLICK_VELOCITY = 0.45; // px/ms
-const DISMISS_DURATION_MS = 240;
+const DRAG_DEADZONE_PX = 6;
+const DISMISS_DISTANCE_PX = 88;
+const FLICK_VELOCITY = 0.42; // px/ms
+const DISMISS_DURATION_MS = 280;
+const MAX_RUBBER_UP_PX = 24;
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
-    target.closest('[role="slider"], input, textarea, select, [contenteditable="true"]')
+    target.closest(
+      '[role="slider"], input, textarea, select, [contenteditable="true"], .queue-drag-handle'
+    )
   );
 }
 
@@ -20,6 +23,12 @@ function hasScrolledAncestor(target: EventTarget | null, boundary: HTMLElement):
     el = el.parentElement;
   }
   return boundary.scrollTop > 0;
+}
+
+function rubberBandUp(dy: number): number {
+  if (dy >= 0) return dy;
+  const pull = Math.abs(dy);
+  return -Math.min(MAX_RUBBER_UP_PX, Math.pow(pull, 0.62));
 }
 
 export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
@@ -55,7 +64,7 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
   }, []);
 
   // Attach native non-passive touch listeners so inner scroll works naturally
-  // and pulling down from scrollTop === 0 cleanly prevents overscroll/pull-to-refresh.
+  // and pulling down/up from scrollTop === 0 feels fluid with rubber-band physics.
   useEffect(() => {
     const el = sheetRef.current;
     if (!isOpen || !el) return;
@@ -64,8 +73,11 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
     let locked = false;
     let startX = 0;
     let startY = 0;
-    let startTime = 0;
+    let lastY = 0;
+    let lastTime = 0;
+    let velocity = 0;
     let currentY = 0;
+    let startedOnHeader = false;
 
     const triggerDismiss = () => {
       haptic("light");
@@ -80,16 +92,28 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
       }, DISMISS_DURATION_MS);
     };
 
+    const isHeaderHandle = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest(
+          ".sheet-grabber, .modal-sheet-header, .full-player-header, .full-player-track, .queue-now-bar, .queue-sheet-grabber-btn, .queue-sheet-header"
+        )
+      );
+    };
+
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       if (isInteractiveTarget(e.target)) return;
-      if (hasScrolledAncestor(e.target, el)) return;
+      startedOnHeader = isHeaderHandle(e.target);
+      if (!startedOnHeader && hasScrolledAncestor(e.target, el)) return;
 
       active = true;
       locked = false;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
-      startTime = performance.now();
+      lastY = startY;
+      lastTime = performance.now();
+      velocity = 0;
       currentY = 0;
       suppressClickRef.current = false;
     };
@@ -97,12 +121,15 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
     const onTouchMove = (e: TouchEvent) => {
       if (!active || e.touches.length !== 1) return;
 
-      const dx = e.touches[0].clientX - startX;
-      const dy = e.touches[0].clientY - startY;
+      const clientX = e.touches[0].clientX;
+      const clientY = e.touches[0].clientY;
+      const dx = clientX - startX;
+      const dy = clientY - startY;
 
       if (!locked) {
         if (Math.hypot(dx, dy) < DRAG_DEADZONE_PX) return;
-        if (dy > 0 && dy > Math.abs(dx) * 1.15 && el.scrollTop <= 0) {
+        const isVertical = Math.abs(dy) > Math.abs(dx) * 1.15;
+        if (isVertical && (dy > 0 || startedOnHeader) && (startedOnHeader || el.scrollTop <= 0)) {
           locked = true;
           suppressClickRef.current = true;
           setDragging(true);
@@ -114,7 +141,16 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
       }
 
       if (e.cancelable) e.preventDefault();
-      currentY = Math.max(0, dy);
+      const now = performance.now();
+      const dt = now - lastTime;
+      if (dt > 0) {
+        const instantV = (clientY - lastY) / dt;
+        velocity = velocity * 0.45 + instantV * 0.55;
+      }
+      lastY = clientY;
+      lastTime = now;
+
+      currentY = rubberBandUp(dy);
       setOffsetY(currentY);
     };
 
@@ -124,12 +160,9 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
       if (!locked) return;
       locked = false;
 
-      const dt = Math.max(1, performance.now() - startTime);
-      const velocity = currentY / dt;
-
       if (
         currentY >= DISMISS_DISTANCE_PX ||
-        (currentY >= 32 && velocity >= FLICK_VELOCITY)
+        (currentY >= 28 && velocity >= FLICK_VELOCITY)
       ) {
         triggerDismiss();
       } else {
@@ -146,34 +179,28 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
       setOffsetY(0);
     };
 
-    // Mouse drag support (e.g. desktop testing on grabber/header or non-interactive areas)
+    // Mouse drag support on grabber/header areas
     let mouseActive = false;
     let mouseLocked = false;
     let mouseStartX = 0;
     let mouseStartY = 0;
-    let mouseStartTime = 0;
+    let mouseLastY = 0;
+    let mouseLastTime = 0;
+    let mouseVelocity = 0;
     let mouseCurrentY = 0;
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       if (isInteractiveTarget(e.target)) return;
-      if (hasScrolledAncestor(e.target, el)) return;
-      // On desktop, avoid interfering with text selection inside inputs/lists unless on grabber/header
-      const targetEl = e.target instanceof Element ? e.target : null;
-      if (
-        targetEl &&
-        !targetEl.closest(
-          ".sheet-grabber, .modal-sheet-header, .full-player-header, .full-player-track"
-        )
-      ) {
-        return;
-      }
+      if (!isHeaderHandle(e.target)) return;
 
       mouseActive = true;
       mouseLocked = false;
       mouseStartX = e.clientX;
       mouseStartY = e.clientY;
-      mouseStartTime = performance.now();
+      mouseLastY = e.clientY;
+      mouseLastTime = performance.now();
+      mouseVelocity = 0;
       mouseCurrentY = 0;
       suppressClickRef.current = false;
     };
@@ -185,7 +212,7 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
 
       if (!mouseLocked) {
         if (Math.hypot(dx, dy) < DRAG_DEADZONE_PX) return;
-        if (dy > 0 && dy > Math.abs(dx) * 1.15) {
+        if (Math.abs(dy) > Math.abs(dx) * 1.15) {
           mouseLocked = true;
           suppressClickRef.current = true;
           setDragging(true);
@@ -195,7 +222,16 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
         }
       }
 
-      mouseCurrentY = Math.max(0, dy);
+      const now = performance.now();
+      const dt = now - mouseLastTime;
+      if (dt > 0) {
+        const instantV = (e.clientY - mouseLastY) / dt;
+        mouseVelocity = mouseVelocity * 0.45 + instantV * 0.55;
+      }
+      mouseLastY = e.clientY;
+      mouseLastTime = now;
+
+      mouseCurrentY = rubberBandUp(dy);
       setOffsetY(mouseCurrentY);
     };
 
@@ -205,11 +241,9 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
       if (!mouseLocked) return;
       mouseLocked = false;
 
-      const dt = Math.max(1, performance.now() - mouseStartTime);
-      const velocity = mouseCurrentY / dt;
       if (
         mouseCurrentY >= DISMISS_DISTANCE_PX ||
-        (mouseCurrentY >= 32 && velocity >= FLICK_VELOCITY)
+        (mouseCurrentY >= 28 && mouseVelocity >= FLICK_VELOCITY)
       ) {
         triggerDismiss();
       } else {
@@ -241,20 +275,23 @@ export function useSheetSwipeDismiss(isOpen: boolean, onClose: () => void) {
     dismissing ? "is-sheet-dismissing" : ""
   }`.trim();
 
-  const dragProgress = Math.min(1, Math.max(0, offsetY / 320));
+  const dragProgress = Math.min(1, Math.max(0, offsetY / 360));
 
   const sheetStyle = dismissing
-    ? { transform: "translate3d(0, 100%, 0) scale(0.92)", opacity: 0 }
-    : offsetY > 0
+    ? { transform: "translate3d(0, 102%, 0) scale(0.96)", opacity: 0 }
+    : offsetY !== 0
     ? {
-        transform: `translate3d(0, ${offsetY}px, 0) scale(${(1 - dragProgress * 0.07).toFixed(4)})`,
+        transform: `translate3d(0, ${offsetY.toFixed(1)}px, 0) scale(${(
+          1 -
+          dragProgress * 0.04
+        ).toFixed(4)})`,
       }
     : undefined;
 
   const backdropStyle = dismissing
     ? { opacity: 0 }
     : offsetY > 0
-    ? { opacity: Math.max(0.15, 1 - dragProgress * 0.85) }
+    ? { opacity: Math.max(0.12, 1 - dragProgress * 0.88) }
     : undefined;
 
   const onClickCapture = (e: MouseEvent) => {

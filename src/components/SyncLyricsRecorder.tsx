@@ -9,7 +9,6 @@ import {
   splitLyricWords,
 } from "../utils/syncedLyrics";
 import { formatTime } from "./MiniPlayer";
-import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { useBackButton } from "../hooks/useBackButton";
 import { confirmAction } from "./ConfirmDialog";
 
@@ -26,22 +25,6 @@ interface SyncLyricsRecorderProps {
 
 const SPEEDS = [0.75, 1, 1.25] as const;
 const WAVE_BAR_COUNT = 36;
-const VOLUME_STEPS = 10;
-const STORAGE_VOLUME = "qz_volume";
-const DEFAULT_VOLUME = 0.6;
-
-function readStoredVolume(): number {
-  try {
-    const raw = localStorage.getItem(STORAGE_VOLUME);
-    if (raw !== null) {
-      const n = Number(raw);
-      if (Number.isFinite(n) && n >= 0 && n <= 1) return n;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return DEFAULT_VOLUME;
-}
 
 function generateWaveform(seed: string): number[] {
   let hash = 2166136261;
@@ -90,17 +73,11 @@ export function SyncLyricsRecorder({
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const waveRef = useRef<HTMLDivElement | null>(null);
-  const volRef = useRef<HTMLDivElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(1); // 1x default
-  const [volume, setVolumeState] = useState<number>(readStoredVolume);
-  const [isMuted, setIsMuted] = useState(false);
-  const lastNonZeroVolRef = useRef<number>(volume > 0 ? volume : DEFAULT_VOLUME);
   const [draggingSeek, setDraggingSeek] = useState(false);
-  const [draggingVol, setDraggingVol] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const waveBars = useMemo(() => generateWaveform(title || audioUrl), [title, audioUrl]);
   const lineRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -120,7 +97,6 @@ export function SyncLyricsRecorder({
   useEffect(() => {
     const audio = new Audio(audioUrl);
     audio.preload = "auto";
-    audio.volume = readStoredVolume();
     audioRef.current = audio;
 
     const onLoaded = () => setDuration(audio.duration || 0);
@@ -151,42 +127,6 @@ export function SyncLyricsRecorder({
       audioRef.current = null;
     };
   }, [audioUrl]);
-
-  // Persist & apply volume + mute
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_VOLUME, String(volume));
-    } catch {
-      // ignore storage errors
-    }
-    if (audioRef.current) {
-      audioRef.current.volume = isMuted ? 0 : volume;
-    }
-  }, [volume, isMuted]);
-
-  const setVolume = useCallback((v: number) => {
-    const clamped = Math.max(0, Math.min(1, v));
-    setVolumeState(clamped);
-    if (clamped > 0) {
-      lastNonZeroVolRef.current = clamped;
-      setIsMuted(false);
-    }
-  }, []);
-
-  const toggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      if (prev) {
-        if (volume === 0) {
-          setVolumeState(lastNonZeroVolRef.current || DEFAULT_VOLUME);
-        }
-        return false;
-      }
-      if (volume > 0) {
-        lastNonZeroVolRef.current = volume;
-      }
-      return true;
-    });
-  }, [volume]);
 
   // Smooth RAF clock while playing so stamped timestamps are accurate
   useEffect(() => {
@@ -384,8 +324,6 @@ export function SyncLyricsRecorder({
     onSave(normalizeSyncedLyrics(cues));
   };
 
-  const effectiveVolume = isMuted ? 0 : volume;
-  const activeVolSteps = Math.round(effectiveVolume * VOLUME_STEPS);
   const ratio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
   const headIndex =
     duration > 0 ? Math.min(WAVE_BAR_COUNT - 1, Math.floor(ratio * WAVE_BAR_COUNT)) : -1;
@@ -398,36 +336,6 @@ export function SyncLyricsRecorder({
     const r = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     seekTo(r * duration);
   };
-
-  const volumeFromClientX = (clientX: number) => {
-    const el = volRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const r = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const stepped = Math.round(r * VOLUME_STEPS) / VOLUME_STEPS;
-    setVolume(stepped);
-  };
-
-  const dangerMenuItems: ActionSheetItem[] = [
-    {
-      id: "clear-all",
-      label: t.syncClearAll,
-      disabled: cues.length === 0,
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="3 6 5 6 21 6" />
-          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-          <path d="M10 11v6" />
-          <path d="M14 11v6" />
-        </svg>
-      ),
-      onClick: () => {
-        setMenuOpen(false);
-        handleClearAll();
-      },
-    },
-  ];
 
   return (
     <div class="sync-recorder-overlay" role="dialog" aria-modal="true" aria-label={t.syncRecorderTitle}>
@@ -571,87 +479,18 @@ export function SyncLyricsRecorder({
           <button
             type="button"
             class="sync-more-btn"
-            onClick={() => setMenuOpen(true)}
-            aria-label={t.moreActions}
+            disabled={cues.length === 0}
+            onClick={handleClearAll}
+            aria-label={t.syncClearAll}
+            title={t.syncClearAll}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="2" />
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="19" cy="12" r="2" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
             </svg>
           </button>
-        </div>
-
-        {/* 10-bar Volume Control */}
-        <div class="sync-volume-row">
-          <button
-            type="button"
-            class="volume-btn"
-            onClick={toggleMute}
-            aria-label={isMuted || volume === 0 ? t.unmute : t.mute}
-          >
-            {isMuted || volume === 0 ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-            ) : volume < 0.5 ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              </svg>
-            ) : (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-              </svg>
-            )}
-          </button>
-
-          <div
-            ref={volRef}
-            class={`volume-steps ${draggingVol ? "dragging" : ""}`}
-            role="slider"
-            tabIndex={0}
-            aria-label={t.volumeLabel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(effectiveVolume * 100)}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setDraggingVol(true);
-              volumeFromClientX(e.clientX);
-            }}
-            onPointerMove={(e) => {
-              if (!draggingVol) return;
-              volumeFromClientX(e.clientX);
-            }}
-            onPointerUp={() => setDraggingVol(false)}
-            onPointerCancel={() => setDraggingVol(false)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-                e.preventDefault();
-                setVolume(Math.min(1, Math.round((effectiveVolume + 0.1) * 10) / 10));
-              } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-                e.preventDefault();
-                setVolume(Math.max(0, Math.round((effectiveVolume - 0.1) * 10) / 10));
-              }
-            }}
-          >
-            {Array.from({ length: VOLUME_STEPS }, (_, i) => (
-              <span
-                key={i}
-                class={`volume-step ${i < activeVolSteps ? "active" : ""}`}
-                aria-hidden="true"
-              />
-            ))}
-          </div>
-
-          <span class="volume-pct" aria-hidden="true">
-            {Math.round(effectiveVolume * 100)}%
-          </span>
         </div>
       </div>
 
@@ -838,15 +677,6 @@ export function SyncLyricsRecorder({
           )}
         </button>
       </div>
-
-      <ActionSheet
-        isOpen={menuOpen}
-        title={t.syncRecorderTitle}
-        subtitle={`${title} · ${t.syncCuesCount(cues.length)}`}
-        closeLabel={t.cancel}
-        dangerItems={dangerMenuItems}
-        onClose={() => setMenuOpen(false)}
-      />
     </div>
   );
 }

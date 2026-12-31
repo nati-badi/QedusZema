@@ -26,7 +26,6 @@ interface AddViewProps {
     drafts: MuzmurDraft[],
     onProgress: (p: PublishProgress) => void
   ) => Promise<void>;
-  onOpenMoveSheet: () => void;
   onUndoMove: (moveId: string) => void;
   onOpenMuzmur: (muzmur: Muzmur) => void;
 }
@@ -56,11 +55,9 @@ export function AddView({
   onOpenDraft,
   onDeleteDraft,
   onPublishDrafts,
-  onOpenMoveSheet,
   onUndoMove,
   onOpenMuzmur,
 }: AddViewProps) {
-  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [draftMenuTarget, setDraftMenuTarget] = useState<MuzmurDraft | null>(null);
   const [moveMenuTarget, setMoveMenuTarget] = useState<LocalVersionMove | null>(null);
 
@@ -148,19 +145,6 @@ export function AddView({
             onClick={onCreateNewDraft}
           >
             {t.newMuzmur}
-          </button>
-          <button
-            type="button"
-            class="row-more-btn"
-            disabled={publishing}
-            onClick={() => setHeaderMenuOpen(true)}
-            aria-label={t.moreActions}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="2" />
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="19" cy="12" r="2" />
-            </svg>
           </button>
         </div>
       </div>
@@ -408,31 +392,6 @@ export function AddView({
           </ul>
         </section>
       )}
-
-      {/* Header ⋯ menu */}
-      <ActionSheet
-        isOpen={headerMenuOpen}
-        closeLabel={t.cancel}
-        onClose={() => setHeaderMenuOpen(false)}
-        items={[
-          {
-            id: "move-version",
-            label: t.moveIntoVersion,
-            icon: (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 3h5v5" />
-                <path d="M4 20L21 3" />
-                <path d="M21 16v5h-5" />
-                <path d="M15 15l6 6" />
-              </svg>
-            ),
-            onClick: () => {
-              setHeaderMenuOpen(false);
-              onOpenMoveSheet();
-            },
-          },
-        ]}
-      />
 
       {/* Draft row ⋯ menu */}
       <ActionSheet

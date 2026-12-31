@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { Playlist } from "../types";
+import type { Playlist, SyncedLyricCue } from "../types";
+import { normalizeSyncedLyrics } from "../utils/syncedLyrics";
 import {
   deletePlaylistRecord,
   getAllFavorites,
@@ -13,6 +14,7 @@ import {
 
 const META_PROFILE_NAME = "profileName";
 const META_TOUR_COMPLETED = "tourCompleted";
+const META_USER_SYNCED_LYRICS = "userSyncedLyrics";
 
 function generatePlaylistId(): string {
   return `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -53,6 +55,8 @@ export interface UserDataState {
   tourCompleted: boolean;
   completeTour: () => void;
   resetTour: () => void;
+  userSyncedLyrics: Record<string, SyncedLyricCue[]>;
+  saveUserSyncedLyrics: (versionId: string, cues: SyncedLyricCue[] | null) => void;
 }
 
 export function useUserData(): UserDataState {
@@ -61,15 +65,17 @@ export function useUserData(): UserDataState {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [profileName, setProfileNameState] = useState("");
   const [tourCompleted, setTourCompleted] = useState(true);
+  const [userSyncedLyrics, setUserSyncedLyrics] = useState<Record<string, SyncedLyricCue[]>>({});
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [favs, pls, savedName, savedTour] = await Promise.all([
+      const [favs, pls, savedName, savedTour, savedSyncs] = await Promise.all([
         getAllFavorites(),
         getAllPlaylists(),
         getMeta<string>(META_PROFILE_NAME),
         getMeta<boolean>(META_TOUR_COMPLETED),
+        getMeta<Record<string, SyncedLyricCue[]>>(META_USER_SYNCED_LYRICS),
       ]);
       if (cancelled) return;
 
@@ -81,6 +87,9 @@ export function useUserData(): UserDataState {
 
       setProfileNameState(savedName ?? "");
       setTourCompleted(Boolean(savedTour));
+      if (savedSyncs && typeof savedSyncs === "object") {
+        setUserSyncedLyrics(savedSyncs);
+      }
       setReady(true);
     })();
     return () => {
@@ -348,6 +357,23 @@ export function useUserData(): UserDataState {
     [favoriteIds, playlists]
   );
 
+  const saveUserSyncedLyrics = useCallback(
+    (versionId: string, cues: SyncedLyricCue[] | null) => {
+      const normalized = normalizeSyncedLyrics(cues);
+      setUserSyncedLyrics((prev) => {
+        const next = { ...prev };
+        if (normalized) {
+          next[versionId] = normalized;
+        } else {
+          delete next[versionId];
+        }
+        void setMeta(META_USER_SYNCED_LYRICS, next);
+        return next;
+      });
+    },
+    []
+  );
+
   return {
     ready,
     favoriteIds,
@@ -368,5 +394,7 @@ export function useUserData(): UserDataState {
     tourCompleted,
     completeTour,
     resetTour,
+    userSyncedLyrics,
+    saveUserSyncedLyrics,
   };
 }

@@ -52,7 +52,6 @@ export function PlaylistsView({
   const [renameValue, setRenameValue] = useState("");
   const [reorderMode, setReorderMode] = useState(false);
   const [detailMenuOpen, setDetailMenuOpen] = useState(false);
-  const [rowMenuEntry, setRowMenuEntry] = useState<ResolvedPlaylistEntry | null>(null);
 
   useBackButton(reorderMode, () => setReorderMode(false), "playlist-reorder");
   useBackButton(
@@ -536,13 +535,15 @@ export function PlaylistsView({
                         <button
                           type="button"
                           class="row-more-btn"
-                          onClick={() => setRowMenuEntry(entry)}
-                          aria-label={`${t.moreActions}: ${v.title || m.title}`}
+                          onClick={() =>
+                            onRemoveFromPlaylist(selectedPlaylist.id, entry.storedId)
+                          }
+                          aria-label={`${t.removeFromPlaylist}: ${v.title || m.title}`}
+                          title={t.removeFromPlaylist}
                         >
-                          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <circle cx="5" cy="12" r="2" />
-                            <circle cx="12" cy="12" r="2" />
-                            <circle cx="19" cy="12" r="2" />
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
                           </svg>
                         </button>
                       )}
@@ -582,56 +583,6 @@ export function PlaylistsView({
             onClose={() => setDetailMenuOpen(false)}
             items={detailMenuItems}
             dangerItems={detailDangerItems}
-          />
-
-          <ActionSheet
-            isOpen={Boolean(rowMenuEntry)}
-            title={rowMenuEntry ? rowMenuEntry.version.title || rowMenuEntry.muzmur.title : ""}
-            closeLabel={t.cancel}
-            onClose={() => setRowMenuEntry(null)}
-            items={
-              rowMenuEntry
-                ? [
-                    {
-                      id: "open",
-                      label: t.openLyrics,
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                        </svg>
-                      ),
-                      onClick: () => {
-                        const target = rowMenuEntry;
-                        setRowMenuEntry(null);
-                        onSelectMuzmur(target.muzmur, target.version.id);
-                      },
-                    },
-                  ]
-                : []
-            }
-            dangerItems={
-              rowMenuEntry
-                ? [
-                    {
-                      id: "remove",
-                      label: t.removeFromPlaylist,
-                      danger: true,
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                        </svg>
-                      ),
-                      onClick: () => {
-                        const target = rowMenuEntry;
-                        setRowMenuEntry(null);
-                        onRemoveFromPlaylist(selectedPlaylist.id, target.storedId);
-                      },
-                    },
-                  ]
-                : []
-            }
           />
         </main>
       </>

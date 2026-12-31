@@ -1,4 +1,5 @@
 import { useEffect } from "preact/hooks";
+import { createPortal } from "preact/compat";
 import type { ComponentChildren } from "preact";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { useBackButton } from "../hooks/useBackButton";
@@ -43,23 +44,23 @@ export function ActionSheet({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") sheetSwipe.dismiss();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, sheetSwipe.dismiss]);
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
-      class="player-backdrop"
+      class="player-backdrop action-sheet-backdrop"
       style={sheetSwipe.backdropStyle}
       role="dialog"
       aria-modal="true"
       aria-label={title || subtitle || closeLabel}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) sheetSwipe.dismiss();
       }}
     >
       <div
@@ -79,7 +80,7 @@ export function ActionSheet({
               <button
                 type="button"
                 class="sheet-icon-btn"
-                onClick={onClose}
+                onClick={sheetSwipe.dismiss}
                 aria-label={closeLabel}
               >
                 <svg
@@ -157,6 +158,7 @@ export function ActionSheet({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

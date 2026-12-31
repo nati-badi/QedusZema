@@ -26,10 +26,22 @@ export interface Strings {
   muzmurCount: (shown: number, total: number) => string;
   loadMore: (remaining: number) => string;
   shareLyrics: string;
+  shareSync: string;
+  copiedSyncLink: string;
+  syncLyricsAction: string;
+  importSyncTitle: string;
+  importSyncMessage: (title: string) => string;
+  importSyncConfirm: string;
+  playerMoreOptions: string;
+  playerLyricsBtn: string;
+  toggleOn: string;
+  toggleOff: string;
   copiedLyrics: string;
   themeAuto: string;
   themeLight: string;
   themeDark: string;
+  themeRose: string;
+  themeMidnight: string;
   themeLabel: string;
   amharicFontLabel: string;
   fontDefault: string;
@@ -406,10 +418,23 @@ const en: Strings = {
     shown === total ? `${total} songs` : `${shown} of ${total} songs`,
   loadMore: (remaining) => `Load more (${remaining} left)`,
   shareLyrics: "Share / Copy lyrics",
+  shareSync: "Share synced lyrics",
+  copiedSyncLink: "Sync link copied!",
+  syncLyricsAction: "Sync lyrics",
+  importSyncTitle: "Import synced lyrics?",
+  importSyncMessage: (title: string) =>
+    `Someone shared synced lyrics for "${title}". Save it to your device?`,
+  importSyncConfirm: "Import",
+  playerMoreOptions: "Player options",
+  playerLyricsBtn: "Lyrics",
+  toggleOn: "On",
+  toggleOff: "Off",
   copiedLyrics: "Copied!",
   themeAuto: "Auto",
   themeLight: "Light",
   themeDark: "Dark",
+  themeRose: "Rose",
+  themeMidnight: "Midnight",
   themeLabel: "Theme",
   amharicFontLabel: "Amharic font",
   fontDefault: "Default",
@@ -787,10 +812,23 @@ const am: Strings = {
     shown === total ? `${total} መዝሙሮች` : `${shown} ከ ${total} መዝሙሮች`,
   loadMore: (remaining) => `ተጨማሪ አሳይ (${remaining} ቀሪ)`,
   shareLyrics: "ግጥሙን አጋራ / ቅዳ",
+  shareSync: "የተመሳሰለ ግጥም አጋራ",
+  copiedSyncLink: "የማመሳሰያ ሊንክ ተቀድቷል!",
+  syncLyricsAction: "ግጥም አመሳስል",
+  importSyncTitle: "የተመሳሰለ ግጥም ይቀመጥ?",
+  importSyncMessage: (title: string) =>
+    `ለ«${title}» የተመሳሰለ ግጥም ተጋርቷል። ወደ መሣሪያዎ ይቀመጥ?`,
+  importSyncConfirm: "አስቀምጥ",
+  playerMoreOptions: "ተጨማሪ አማራጮች",
+  playerLyricsBtn: "ግጥም",
+  toggleOn: "በርቷል",
+  toggleOff: "ጠፍቷል",
   copiedLyrics: "ተቀድቷል!",
   themeAuto: "ራስ-ሰር",
   themeLight: "ብሩህ",
   themeDark: "ጨለማ",
+  themeRose: "ሮዝ",
+  themeMidnight: "ሰማያዊ",
   themeLabel: "ገጽታ",
   amharicFontLabel: "የአማርኛ ፊደል",
   fontDefault: "መደበኛ",

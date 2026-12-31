@@ -239,23 +239,88 @@ export function SettingsView({
               </div>
             </div>
 
-            <div class="settings-row">
-              <span class="settings-label">{t.themeLabel}</span>
-              <div class="segmented-control" role="group" aria-label={t.themeLabel}>
-                {(["auto", "light", "dark"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    class={`seg-btn ${theme === mode ? "active" : ""}`}
-                    onClick={() => onThemeChange(mode)}
-                  >
-                    {mode === "auto"
+            <div class="appearance-typo-card">
+              <div class="appearance-typo-section">
+                <div class="text-size-picker-head">
+                  <span class="text-size-picker-label">{t.themeLabel}</span>
+                  <span class="text-size-picker-value">
+                    {theme === "auto"
                       ? t.themeAuto
-                      : mode === "light"
+                      : theme === "light"
                       ? t.themeLight
-                      : t.themeDark}
-                  </button>
-                ))}
+                      : theme === "dark"
+                      ? t.themeDark
+                      : theme === "rose"
+                      ? t.themeRose
+                      : t.themeMidnight}
+                  </span>
+                </div>
+                <div class="theme-card-grid" role="group" aria-label={t.themeLabel}>
+                  {(
+                    [
+                      {
+                        mode: "auto",
+                        label: t.themeAuto,
+                        bg: "linear-gradient(135deg, #F7F4EE 50%, #121110 50%)",
+                        surface: "linear-gradient(135deg, #FFFFFF 50%, #1B1917 50%)",
+                        accent: "#D4A44C",
+                      },
+                      {
+                        mode: "light",
+                        label: t.themeLight,
+                        bg: "#F7F4EE",
+                        surface: "#FFFFFF",
+                        accent: "#9A6B1A",
+                      },
+                      {
+                        mode: "dark",
+                        label: t.themeDark,
+                        bg: "#121110",
+                        surface: "#262320",
+                        accent: "#D4A44C",
+                      },
+                      {
+                        mode: "rose",
+                        label: t.themeRose,
+                        bg: "#FDF5F7",
+                        surface: "#FFFFFF",
+                        accent: "#C24B74",
+                      },
+                      {
+                        mode: "midnight",
+                        label: t.themeMidnight,
+                        bg: "#0D131D",
+                        surface: "#1D293B",
+                        accent: "#4F8EF7",
+                      },
+                    ] as const
+                  ).map(({ mode, label, bg, surface, accent }) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      class={`theme-card-btn ${theme === mode ? "active" : ""}`}
+                      onClick={() => onThemeChange(mode)}
+                      aria-pressed={theme === mode}
+                    >
+                      <span
+                        class="theme-card-preview"
+                        style={{ background: bg }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          class="theme-card-bar"
+                          style={{ background: surface }}
+                        >
+                          <span
+                            class="theme-card-accent"
+                            style={{ background: accent }}
+                          />
+                        </span>
+                      </span>
+                      <span class="theme-card-label">{label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

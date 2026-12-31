@@ -111,12 +111,14 @@ export interface PlayerState {
   playTrack: (track: PlayerTrack) => void;
   playQueue: (tracks: PlayerTrack[], startVersionId?: string) => void;
   playFromQueue: (index: number) => void;
+  reorderQueue: (fromIndex: number, toIndex: number) => void;
   togglePlayPause: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
   seekTo: (time: number) => void;
   seekBy: (deltaSeconds: number) => void;
   cycleRepeat: () => void;
+  setRepeatMode: (mode: RepeatMode) => void;
   toggleAutoNext: () => void;
   toggleShuffle: () => void;
   cycleSleepTimer: () => void;
@@ -397,6 +399,23 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     },
     [loadAndPlay]
   );
+
+  const reorderQueue = useCallback((fromIndex: number, toIndex: number) => {
+    const queue = queueRef.current;
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= queue.length ||
+      toIndex >= queue.length
+    ) {
+      return;
+    }
+    const ids = queue.map((t) => t.versionId);
+    const [moved] = ids.splice(fromIndex, 1);
+    ids.splice(toIndex, 0, moved);
+    setCustomQueueVersionIds(ids);
+  }, []);
 
   const pickShuffledNextIndex = (queueLen: number, currentIdx: number): number => {
     if (queueLen <= 1) return 0;
@@ -778,12 +797,14 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
     playTrack,
     playQueue,
     playFromQueue,
+    reorderQueue,
     togglePlayPause,
     nextTrack,
     prevTrack,
     seekTo,
     seekBy,
     cycleRepeat,
+    setRepeatMode,
     toggleAutoNext,
     toggleShuffle,
     cycleSleepTimer,

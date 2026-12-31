@@ -4,9 +4,10 @@ import type { PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
+import { QueueSheet } from "./QueueSheet";
 
 const WAVE_BAR_COUNT = 36;
-const VOLUME_STEPS = 10;
 
 function generateWaveform(seed: string): number[] {
   let hash = 2166136261;
@@ -36,6 +37,8 @@ interface FullPlayerProps {
   onClose: () => void;
   onOpenLyrics: (muzmurId: string, versionId: string) => void;
   embedded?: boolean;
+  queueOpen?: boolean;
+  onQueueOpenChange?: (open: boolean) => void;
 }
 
 export function FullPlayer({
@@ -43,14 +46,26 @@ export function FullPlayer({
   player,
   isOpen,
   onClose,
+  onOpenLyrics,
   embedded = false,
+  queueOpen: controlledQueueOpen,
+  onQueueOpenChange,
 }: FullPlayerProps) {
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [draggingSeek, setDraggingSeek] = useState(false);
-  const [draggingVol, setDraggingVol] = useState(false);
-  const [queueOpen, setQueueOpen] = useState(false);
+  const [internalQueueOpen, setInternalQueueOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const waveRef = useRef<HTMLDivElement | null>(null);
-  const volRef = useRef<HTMLDivElement | null>(null);
+
+  const queueOpen = controlledQueueOpen ?? internalQueueOpen;
+  const setQueueOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === "function" ? next(queueOpen) : next;
+    if (onQueueOpenChange) {
+      onQueueOpenChange(resolved);
+    } else {
+      setInternalQueueOpen(resolved);
+    }
+  };
 
   const trackId = player.currentTrack?.versionId ?? "";
   const waveBars = useMemo(() => generateWaveform(trackId), [trackId]);
@@ -81,12 +96,8 @@ export function FullPlayer({
     duration,
     repeatMode,
     autoNext,
-    shuffle,
     speed,
-    volume,
-    isMuted,
     queue,
-    currentIndex,
     sleepTimerMode,
     sleepTimerRemainingSec,
   } = player;
@@ -98,8 +109,6 @@ export function FullPlayer({
       ? formatTime(sleepTimerRemainingSec)
       : "Sleep";
 
-  const effectiveVolume = isMuted ? 0 : volume;
-  const activeVolSteps = Math.round(effectiveVolume * VOLUME_STEPS);
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
   const headIndex = duration > 0 ? Math.min(WAVE_BAR_COUNT - 1, Math.floor(progressRatio * WAVE_BAR_COUNT)) : -1;
 
@@ -109,15 +118,6 @@ export function FullPlayer({
     const rect = el.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     player.seekTo(ratio * duration);
-  };
-
-  const volumeFromClientX = (clientX: number) => {
-    const el = volRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const stepped = Math.round(ratio * VOLUME_STEPS) / VOLUME_STEPS;
-    player.setVolume(stepped);
   };
 
   const repeatLabel =
@@ -131,51 +131,29 @@ export function FullPlayer({
     <>
       <div class="sheet-grabber" aria-hidden="true" />
       <div class="full-player-header">
-        <button
-          type="button"
-          class="sheet-icon-btn full-player-close-btn"
-          onClick={embedded ? onClose : sheetSwipe.dismiss}
-          aria-label={t.closePlayer}
-        >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </button>
+        <span aria-hidden="true" />
 
         <span class="full-player-heading">{t.nowPlaying}</span>
 
         <button
           type="button"
-          class={`full-player-header-pill ${autoNext ? "active" : ""}`}
-          onClick={player.toggleAutoNext}
-          aria-pressed={autoNext}
-          aria-label={t.autoNext}
+          class="sheet-icon-btn full-player-more-btn"
+          onClick={() => setMoreOpen(true)}
+          aria-label={t.playerMoreOptions}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
         >
           <svg
-            width="13"
-            height="13"
+            width="22"
+            height="22"
             viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            fill="currentColor"
             aria-hidden="true"
           >
-            <polyline points="5 4 15 12 5 20 5 4" />
-            <line x1="19" y1="5" x2="19" y2="19" />
+            <circle cx="12" cy="5" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="12" cy="19" r="1.8" />
           </svg>
-          <span>{t.autoNext}</span>
         </button>
       </div>
 
@@ -309,16 +287,17 @@ export function FullPlayer({
           </HoldSkipButton>
         </div>
 
-        <div class="secondary-controls quieter-row">
+        <div class="full-player-bottom-bar">
           <button
             type="button"
-            class={`secondary-pill quiet ${repeatMode !== "off" ? "active" : ""}`}
+            class={`full-player-icon-btn ${repeatMode !== "off" ? "active" : ""}`}
             onClick={player.cycleRepeat}
             aria-label={repeatLabel}
+            title={repeatLabel}
           >
             <svg
-              width="18"
-              height="18"
+              width="21"
+              height="21"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -332,170 +311,123 @@ export function FullPlayer({
               <path d="M7 22l-4-4 4-4" />
               <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
-            <span>{repeatLabel}</span>
+            {repeatMode === "one" && <span class="full-player-badge-mini">1</span>}
           </button>
 
           <button
             type="button"
-            class={`secondary-pill quiet ${shuffle ? "active" : ""}`}
-            onClick={player.toggleShuffle}
-            aria-pressed={shuffle}
-            aria-label="Shuffle"
+            class="full-player-lyrics-pill"
+            onClick={() => {
+              onOpenLyrics(currentTrack.muzmurId, currentTrack.versionId);
+              onClose();
+            }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="16 3 21 3 21 8" />
-              <line x1="4" y1="20" x2="21" y2="3" />
-              <polyline points="21 16 21 21 16 21" />
-              <line x1="15" y1="15" x2="21" y2="21" />
-              <line x1="4" y1="4" x2="9" y2="9" />
-            </svg>
-            <span>Shuffle</span>
-          </button>
-
-          <button
-            type="button"
-            class={`secondary-pill quiet ${speed !== 1 ? "active" : ""}`}
-            onClick={player.cycleSpeed}
-            aria-label={`${t.speedLabel}: ${speed}x`}
-          >
-            <span>{speed}x</span>
-          </button>
-
-          <button
-            type="button"
-            class={`secondary-pill quiet ${sleepTimerMode !== null ? "active" : ""}`}
-            onClick={player.cycleSleepTimer}
-            aria-label={`Sleep timer: ${sleepLabel}`}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
-            <span>{sleepLabel}</span>
-          </button>
-
-          {queue.length > 1 && (
-            <button
-              type="button"
-              class={`secondary-pill quiet ${queueOpen ? "active" : ""}`}
-              onClick={() => setQueueOpen((prev) => !prev)}
-              aria-expanded={queueOpen}
-              aria-label="Up Next Queue"
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="8" y1="6" x2="21" y2="6" />
-                <line x1="8" y1="12" x2="21" y2="12" />
-                <line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3" y1="6" x2="3.01" y2="6" />
-                <line x1="3" y1="12" x2="3.01" y2="12" />
-                <line x1="3" y1="18" x2="3.01" y2="18" />
-              </svg>
-              <span>{queue.length}</span>
-            </button>
-          )}
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <line x1="8" y1="9" x2="16" y2="9" />
+              <line x1="8" y1="13" x2="13" y2="13" />
+            </svg>
+            <span>{t.playerLyricsBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            class={`full-player-icon-btn ${queueOpen ? "active" : ""}`}
+            onClick={() => setQueueOpen((prev) => !prev)}
+            disabled={queue.length <= 1}
+            aria-expanded={queueOpen}
+            aria-label="Up Next Queue"
+            title="Up Next Queue"
+          >
+            <svg
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <line x1="3" y1="6" x2="3.01" y2="6" />
+              <line x1="3" y1="12" x2="3.01" y2="12" />
+              <line x1="3" y1="18" x2="3.01" y2="18" />
+            </svg>
+          </button>
         </div>
 
-        {queueOpen && queue.length > 1 && (
-          <div class="player-queue-panel" role="region" aria-label="Up Next">
-            <div class="player-queue-header">
-              <span>Up Next</span>
-              <span class="player-queue-count">
-                {currentIndex >= 0 ? `${currentIndex + 1} / ${queue.length}` : queue.length}
-              </span>
-            </div>
-            <ul class="player-queue-list" role="list">
-              {queue.map((track, idx) => {
-                const isCurrent = idx === currentIndex;
-                return (
-                  <li key={`${track.versionId}-${idx}`}>
-                    <button
-                      type="button"
-                      class={`player-queue-item ${isCurrent ? "active" : ""}`}
-                      onClick={() => player.playFromQueue(idx)}
-                      aria-current={isCurrent ? "true" : undefined}
-                    >
-                      <span class="player-queue-idx">{idx + 1}</span>
-                      <span class="player-queue-title">
-                        {track.title}
-                        {track.versionLabel ? ` (${track.versionLabel})` : ""}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+        {!embedded && (
+          <QueueSheet
+            t={t}
+            player={player}
+            isOpen={queueOpen}
+            onClose={() => setQueueOpen(false)}
+          />
         )}
 
-        <div class="volume-row">
-          <button
-            type="button"
-            class="volume-btn"
-            onClick={player.toggleMute}
-            aria-label={isMuted || volume === 0 ? t.unmute : t.mute}
-          >
-            {isMuted || volume === 0 ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-            ) : volume < 0.5 ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-              </svg>
-            )}
-          </button>
-
-          <div
-            ref={volRef}
-            class={`volume-steps ${draggingVol ? "dragging" : ""}`}
-            role="slider"
-            tabIndex={0}
-            aria-label={t.volumeLabel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(effectiveVolume * 100)}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setDraggingVol(true);
-              volumeFromClientX(e.clientX);
-            }}
-            onPointerMove={(e) => {
-              if (!draggingVol) return;
-              volumeFromClientX(e.clientX);
-            }}
-            onPointerUp={() => setDraggingVol(false)}
-            onPointerCancel={() => setDraggingVol(false)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-                e.preventDefault();
-                player.setVolume(Math.min(1, Math.round((effectiveVolume + 0.1) * 10) / 10));
-              } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-                e.preventDefault();
-                player.setVolume(Math.max(0, Math.round((effectiveVolume - 0.1) * 10) / 10));
-              }
-            }}
-          >
-            {Array.from({ length: VOLUME_STEPS }, (_, i) => (
-              <span
-                key={i}
-                class={`volume-step ${i < activeVolSteps ? "active" : ""}`}
-                aria-hidden="true"
-              />
-            ))}
-          </div>
-
-          <span class="volume-pct" aria-hidden="true">
-            {Math.round(effectiveVolume * 100)}%
-          </span>
-        </div>
+        <ActionSheet
+          isOpen={moreOpen}
+          title={currentTrack.title}
+          subtitle={currentTrack.versionLabel || undefined}
+          closeLabel={t.done}
+          onClose={() => setMoreOpen(false)}
+          items={
+            [
+              {
+                id: "auto-next",
+                label: t.autoNext,
+                detail: autoNext ? t.toggleOn : t.toggleOff,
+                active: autoNext,
+                icon: (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="5 4 15 12 5 20 5 4" />
+                    <line x1="19" y1="5" x2="19" y2="19" />
+                  </svg>
+                ),
+                onClick: player.toggleAutoNext,
+              },
+              {
+                id: "speed",
+                label: t.speedLabel,
+                detail: `${speed}x`,
+                active: speed !== 1,
+                icon: (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" />
+                  </svg>
+                ),
+                onClick: player.cycleSpeed,
+              },
+              {
+                id: "sleep",
+                label: "Sleep timer",
+                detail: sleepTimerMode !== null ? sleepLabel : t.toggleOff,
+                active: sleepTimerMode !== null,
+                icon: (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                ),
+                onClick: player.cycleSleepTimer,
+              },
+            ] satisfies ActionSheetItem[]
+          }
+        />
     </>
   );
 

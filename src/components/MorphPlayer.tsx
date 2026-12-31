@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Strings } from "../i18n";
 import type { PlayerState } from "../hooks/usePlayer";
 import { FullPlayer } from "./FullPlayer";
+import { QueueSheet } from "./QueueSheet";
 import { formatTime } from "./MiniPlayer";
 import { haptic } from "../utils/haptics";
 import { useBackButton } from "../hooks/useBackButton";
@@ -16,19 +17,27 @@ interface MorphPlayerProps {
 }
 
 const MINI_HEIGHT = 58;
-const FULL_HEIGHT = 500;
+const FULL_HEIGHT = 424;
 const DRAG_DISTANCE = FULL_HEIGHT - MINI_HEIGHT;
 const RING_RADIUS = 16.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const DRAG_DEADZONE_PX = 8;
-const DISMISS_X_PX = 84;
-const FLICK_VELOCITY = 0.38;
+const DISMISS_X_PX = 64;
+const FLICK_VELOCITY = 0.28;
 
 function isInteractiveSlider(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
-    target.closest('[role="slider"], input, textarea, select, [contenteditable="true"]')
+    target.closest(
+      '[role="slider"], input, textarea, select, [contenteditable="true"], .queue-drag-handle'
+    )
   );
+}
+
+function isScrolledQueueList(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const list = target.closest(".queue-sheet-list");
+  return Boolean(list && list.scrollTop > 0);
 }
 
 export function MorphPlayer({
@@ -42,8 +51,9 @@ export function MorphPlayer({
   const { currentTrack, isPlaying, isLoading, error, currentTime, duration, hasNext } =
     player;
 
-  // 0 = mini player bar, 1 = full player sheet
+  // 0 = mini player bar, 1 = medium player sheet, 2 = full-screen queue
   const [progress, setProgress] = useState(isOpen ? 1 : 0);
+  const [queueOpen, setQueueOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [offsetX, setOffsetX] = useState(0);
   const [dismissingX, setDismissingX] = useState<"left" | "right" | null>(null);
@@ -62,14 +72,30 @@ export function MorphPlayer({
   } | null>(null);
   const suppressClickRef = useRef(false);
 
-  // Sync progress when isOpen changes programmatically (tap, back button, chevron)
+  // Sync progress when isOpen or queueOpen changes programmatically
   useEffect(() => {
     if (!dragging) {
-      setProgress(isOpen ? 1 : 0);
+      setProgress(isOpen ? (queueOpen ? 2 : 1) : 0);
     }
-  }, [isOpen, dragging]);
+  }, [isOpen, queueOpen, dragging]);
 
-  useBackButton(isOpen && Boolean(currentTrack), onClose, "full-player");
+  useEffect(() => {
+    if (!isOpen && queueOpen) {
+      setQueueOpen(false);
+    }
+  }, [isOpen, queueOpen]);
+
+  useBackButton(
+    isOpen && Boolean(currentTrack),
+    () => {
+      if (queueOpen) {
+        setQueueOpen(false);
+      } else {
+        onClose();
+      }
+    },
+    "full-player"
+  );
 
   useEffect(() => {
     setOffsetX(0);
@@ -88,6 +114,7 @@ export function MorphPlayer({
     if (!e.isPrimary) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (isInteractiveSlider(e.target)) return;
+    if (progress > 1.5 && isScrolledQueueList(e.target)) return;
 
     suppressClickRef.current = false;
     const now = performance.now();
@@ -115,12 +142,15 @@ export function MorphPlayer({
     if (!g.axis) {
       if (Math.hypot(dx, dy) < DRAG_DEADZONE_PX) return;
       // Horizontal dismiss only when collapsed in mini mode
-      if (g.startProgress < 0.05 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (g.startProgress < 0.05 && Math.abs(dx) > Math.abs(dy)) {
         g.axis = "x";
-      } else if (Math.abs(dy) >= Math.abs(dx)) {
-        g.axis = "y";
       } else {
-        return;
+        // When in full-screen Queue (progress ~2) and dragging UP inside the list, let list scroll natively
+        if (g.startProgress > 1.5 && dy < 0) {
+          gestureRef.current = null;
+          return;
+        }
+        g.axis = "y";
       }
       if (!g.captured) {
         try {
@@ -145,8 +175,10 @@ export function MorphPlayer({
         g.lastY = e.clientY;
         g.lastTime = now;
       }
-      // Dragging up (dy < 0) increases progress; dragging down (dy > 0) decreases progress
-      const next = Math.max(0, Math.min(1, g.startProgress - dy / DRAG_DISTANCE));
+      const maxStage = player.queue.length > 1 ? 2 : 1;
+      const queueSpan = Math.max(220, window.innerHeight - FULL_HEIGHT);
+      const span = g.startProgress >= 1 && (g.startProgress > 1 || dy < 0) ? queueSpan : DRAG_DISTANCE;
+      const next = Math.max(0, Math.min(maxStage, g.startProgress - dy / span));
       setProgress(next);
     }
   };
@@ -172,7 +204,7 @@ export function MorphPlayer({
 
     if (g.axis === "x") {
       const vx = Math.abs(dx) / dt;
-      if (Math.abs(dx) >= DISMISS_X_PX || (Math.abs(dx) >= 36 && vx >= FLICK_VELOCITY)) {
+      if (Math.abs(dx) >= DISMISS_X_PX || (Math.abs(dx) >= 24 && vx >= FLICK_VELOCITY)) {
         haptic("medium");
         setDragging(false);
         setDismissingX(dx < 0 ? "left" : "right");
@@ -186,23 +218,47 @@ export function MorphPlayer({
       return;
     }
 
-    // Vertical morph release
+    // Vertical 3-stage morph release: 0 (Mini) <-> 1 (Medium) <-> 2 (Queue)
     const avgVy = -dy / dt; // positive = flick up, negative = flick down
     const vy = Math.abs(g.velocityY) > Math.abs(avgVy) ? g.velocityY : avgVy;
-    const currentP = Math.max(0, Math.min(1, g.startProgress - dy / DRAG_DISTANCE));
-    // Symmetric thresholds: dragging ~30% from either end commits the transition
-    let shouldExpand = g.startProgress >= 0.5 ? currentP > 0.72 : currentP >= 0.35;
-    if (vy >= FLICK_VELOCITY) shouldExpand = true;
-    else if (vy <= -FLICK_VELOCITY) shouldExpand = false;
+    const maxStage = player.queue.length > 1 ? 2 : 1;
+    const queueSpan = Math.max(220, window.innerHeight - FULL_HEIGHT);
+    const span = g.startProgress >= 1 && (g.startProgress > 1 || dy < 0) ? queueSpan : DRAG_DISTANCE;
+    const currentP = Math.max(0, Math.min(maxStage, g.startProgress - dy / span));
+
+    let targetStage: 0 | 1 | 2;
+    if (g.startProgress >= 1.5) {
+      // Started in Queue (2)
+      targetStage = currentP < 1.72 || vy <= -FLICK_VELOCITY ? 1 : 2;
+    } else if (g.startProgress >= 0.5) {
+      // Started in Medium (1)
+      if (maxStage === 2 && (currentP > 1.24 || vy >= FLICK_VELOCITY)) {
+        targetStage = 2;
+      } else if (currentP < 0.72 || vy <= -FLICK_VELOCITY) {
+        targetStage = 0;
+      } else {
+        targetStage = 1;
+      }
+    } else {
+      // Started in Mini (0)
+      targetStage = currentP >= 0.35 || vy >= FLICK_VELOCITY ? 1 : 0;
+    }
 
     setDragging(false);
-    setProgress(shouldExpand ? 1 : 0);
-    if (shouldExpand && !isOpen) {
-      haptic("light");
-      onExpand();
-    } else if (!shouldExpand && isOpen) {
-      haptic("light");
-      onClose();
+    setProgress(targetStage);
+
+    if (targetStage === 2) {
+      if (!queueOpen) haptic("light");
+      if (!isOpen) onExpand();
+      setQueueOpen(true);
+    } else if (targetStage === 1) {
+      if (!isOpen || queueOpen) haptic("light");
+      setQueueOpen(false);
+      if (!isOpen) onExpand();
+    } else {
+      if (isOpen) haptic("light");
+      setQueueOpen(false);
+      if (isOpen) onClose();
     }
   };
 
@@ -212,7 +268,7 @@ export function MorphPlayer({
     gestureRef.current = null;
     setDragging(false);
     setOffsetX(0);
-    setProgress(isOpen ? 1 : 0);
+    setProgress(isOpen ? (queueOpen ? 2 : 1) : 0);
   };
 
   const handleClickCapture = (e: MouseEvent) => {
@@ -223,14 +279,23 @@ export function MorphPlayer({
     }
   };
 
-  // Continuous geometry interpolation between Mini (0) and Full (1)
-  const shellHeight = Math.round(MINI_HEIGHT + (FULL_HEIGHT - MINI_HEIGHT) * progress);
-  const shellRadius = Math.round(29 + (28 - 29) * progress);
-  const shellMaxWidth = Math.round(420 + (520 - 420) * progress);
-  const shellBottomOffset = Math.round(70 - 58 * progress); // 70px (12px above 58px nav) -> 12px
+  // Continuous 3-stage geometry interpolation: Mini (0) -> Medium (1) -> Queue (2)
+  const p1 = Math.min(1, progress);
+  const p2 = Math.max(0, progress - 1);
+  const viewportH = typeof window !== "undefined" ? window.innerHeight : 800;
 
-  const miniOpacity = Math.max(0, 1 - progress * 3.2);
-  const fullOpacity = Math.max(0, Math.min(1, (progress - 0.18) / 0.55));
+  const shellHeight =
+    p2 > 0
+      ? Math.round(FULL_HEIGHT + (viewportH - FULL_HEIGHT) * p2)
+      : Math.round(MINI_HEIGHT + (FULL_HEIGHT - MINI_HEIGHT) * p1);
+  const shellRadius = Math.round(29 - 1 * p1 - 28 * p2);
+  const shellBottomOffset = Math.round(70 - 58 * p1 - 12 * p2);
+  const shellSidePad = Math.round(12 * (1 - p2));
+
+  const miniOpacity = Math.max(0, 1 - p1 * 3.2);
+  const fullOpacity =
+    Math.max(0, Math.min(1, (p1 - 0.18) / 0.55)) * Math.max(0, 1 - p2 * 2.2);
+  const queueOpacity = Math.max(0, Math.min(1, (p2 - 0.12) / 0.55));
   const ringDashOffset = RING_CIRCUMFERENCE * (1 - trackProgressPct / 100);
 
   const xTransform =
@@ -248,10 +313,13 @@ export function MorphPlayer({
         <div
           class={`morph-player-backdrop ${dragging ? "is-dragging" : ""}`}
           style={{
-            opacity: progress,
+            opacity: Math.min(1, progress),
             pointerEvents: progress > 0.5 ? "auto" : "none",
           }}
-          onClick={() => onClose()}
+          onClick={() => {
+            if (queueOpen) setQueueOpen(false);
+            else onClose();
+          }}
           aria-hidden="true"
         />
       )}
@@ -259,7 +327,12 @@ export function MorphPlayer({
       <aside
         class={`morph-player-wrap ${dragging ? "is-dragging" : ""}`}
         style={{
-          bottom: `calc(${shellBottomOffset}px + env(safe-area-inset-bottom))`,
+          bottom:
+            p2 > 0.98
+              ? "0px"
+              : `calc(${shellBottomOffset}px + env(safe-area-inset-bottom) * ${(1 - p2).toFixed(3)})`,
+          paddingLeft: `${shellSidePad}px`,
+          paddingRight: `${shellSidePad}px`,
           zIndex: progress > 0.05 ? 52 : 30,
         }}
         aria-label={t.nowPlaying}
@@ -268,12 +341,12 @@ export function MorphPlayer({
       >
         <div
           class={`morph-player-shell ${progress > 0.35 ? "is-expanded" : ""} ${
-            dragging ? "is-dragging" : ""
-          } ${dismissingX ? "is-dismissing" : ""}`}
+            p2 > 0.5 ? "is-queue" : ""
+          } ${dragging ? "is-dragging" : ""} ${dismissingX ? "is-dismissing" : ""}`}
           style={{
             height: `${shellHeight}px`,
-            maxHeight: "calc(100dvh - 28px)",
-            maxWidth: `${shellMaxWidth}px`,
+            maxHeight: p2 > 0.01 ? "100dvh" : "calc(100dvh - 28px)",
+            maxWidth: p2 > 0.01 ? "100%" : `${Math.round(420 + 100 * p1)}px`,
             borderRadius: `${shellRadius}px`,
             transform: xTransform,
             opacity: dismissingX ? 0 : offsetX !== 0 ? Math.max(0.2, 1 - Math.abs(offsetX) / 180) : 1,
@@ -387,12 +460,12 @@ export function MorphPlayer({
           )}
 
           {/* Full player layer (morphs inside the exact same surface as it expands) */}
-          {progress > 0.08 && (
+          {progress > 0.08 && progress < 1.88 && (
             <div
               class="morph-full-layer"
               style={{
                 opacity: fullOpacity,
-                pointerEvents: progress > 0.5 ? "auto" : "none",
+                pointerEvents: progress > 0.5 && progress < 1.45 ? "auto" : "none",
               }}
             >
               <FullPlayer
@@ -402,6 +475,26 @@ export function MorphPlayer({
                 onClose={onClose}
                 onOpenLyrics={onOpenLyrics}
                 embedded={true}
+                queueOpen={queueOpen}
+                onQueueOpenChange={setQueueOpen}
+              />
+            </div>
+          )}
+
+          {/* Full-screen Queue layer (morphs inside the exact same surface at progress 1 -> 2) */}
+          {progress > 1.05 && (
+            <div
+              class="morph-queue-layer"
+              style={{
+                opacity: queueOpacity,
+                pointerEvents: progress > 1.55 ? "auto" : "none",
+              }}
+            >
+              <QueueSheet
+                t={t}
+                player={player}
+                isOpen={queueOpen}
+                onClose={() => setQueueOpen(false)}
               />
             </div>
           )}
