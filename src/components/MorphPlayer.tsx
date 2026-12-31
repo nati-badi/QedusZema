@@ -11,6 +11,7 @@ interface MorphPlayerProps {
   t: Strings;
   player: PlayerState;
   isOpen: boolean;
+  bottomNavVisible?: boolean;
   onExpand: () => void;
   onClose: () => void;
   onOpenLyrics: (muzmurId: string, versionId: string) => void;
@@ -44,6 +45,7 @@ export function MorphPlayer({
   t,
   player,
   isOpen,
+  bottomNavVisible = true,
   onExpand,
   onClose,
   onOpenLyrics,
@@ -289,7 +291,9 @@ export function MorphPlayer({
       ? Math.round(FULL_HEIGHT + (viewportH - FULL_HEIGHT) * p2)
       : Math.round(MINI_HEIGHT + (FULL_HEIGHT - MINI_HEIGHT) * p1);
   const shellRadius = Math.round(29 - 1 * p1 - 28 * p2);
-  const shellBottomOffset = Math.round(70 - 58 * p1 - 12 * p2);
+  const shellBottomOffset = bottomNavVisible
+    ? Math.round(70 - 58 * p1 - 12 * p2)
+    : Math.round(12 * (1 - p2));
   const shellSidePad = Math.round(12 * (1 - p2));
 
   const miniOpacity = Math.max(0, 1 - p1 * 3.2);

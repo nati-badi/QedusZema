@@ -1293,9 +1293,13 @@ export function App() {
     (activeTab === "settings" && settingsSection !== null) ||
     (activeTab === "playlists" && selectedPlaylistId !== null);
 
+  const showBottomNav = !(editingDraft && admin.isAdmin) && !resolvedSelection;
+
   return (
     <div
-      class={`app-shell ${player.currentTrack ? "has-mini-player" : ""}`}
+      class={`app-shell ${player.currentTrack ? "has-mini-player" : ""} ${
+        !showBottomNav ? "no-bottom-nav" : ""
+      }`}
       onTouchStart={handleAppTouchStart}
       onTouchEnd={handleAppTouchEnd}
       onTouchCancel={() => {
@@ -1555,20 +1559,30 @@ export function App() {
         t={t}
         player={player}
         isOpen={playerOpen}
+        bottomNavVisible={showBottomNav}
         onExpand={() => setPlayerOpen(true)}
         onClose={() => setPlayerOpen(false)}
         onOpenLyrics={(muzmurId, versionId) => {
-          const found = muzmurs.find((m) => m.id === muzmurId);
-          if (found) openMuzmur(found, versionId);
+          const found =
+            muzmurs.find((m) => m.id === muzmurId) ??
+            findVersionById(muzmurs, versionId)?.muzmur ??
+            findVersionById(muzmurs, muzmurId)?.muzmur;
+          if (found) {
+            setEditingDraft(null);
+            setPlayerOpen(false);
+            openMuzmur(found, versionId);
+          }
         }}
       />
 
-      <BottomNav
-        t={t}
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        isAdmin={admin.isAdmin}
-      />
+      {showBottomNav && (
+        <BottomNav
+          t={t}
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          isAdmin={admin.isAdmin}
+        />
+      )}
 
       <AddToPlaylistSheet
         t={t}

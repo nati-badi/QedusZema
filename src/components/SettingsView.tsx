@@ -284,14 +284,14 @@ export function SettingsView({
                         label: t.themeRose,
                         bg: "#FDF5F7",
                         surface: "#FFFFFF",
-                        accent: "#C24B74",
+                        accent: "#A84B6B",
                       },
                       {
                         mode: "midnight",
                         label: t.themeMidnight,
                         bg: "#0D131D",
                         surface: "#1D293B",
-                        accent: "#4F8EF7",
+                        accent: "#5B7FA6",
                       },
                     ] as const
                   ).map(({ mode, label, bg, surface, accent }) => (
