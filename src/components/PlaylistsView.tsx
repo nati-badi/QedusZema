@@ -509,8 +509,8 @@ export function PlaylistsView({
                         </div>
                       )}
                     </button>
-                    <div class="muzmur-group-actions">
-                      {reorderMode ? (
+                    {reorderMode && !selectedPlaylist.builtIn && (
+                      <div class="muzmur-group-actions">
                         <div class="reorder-btn-group">
                           <button
                             type="button"
@@ -530,24 +530,20 @@ export function PlaylistsView({
                           >
                             ↓
                           </button>
+                          <button
+                            type="button"
+                            class="mini-icon-btn"
+                            onClick={() =>
+                              onRemoveFromPlaylist(selectedPlaylist.id, entry.storedId)
+                            }
+                            aria-label={`${t.removeFromPlaylist}: ${v.title || m.title}`}
+                            title={t.removeFromPlaylist}
+                          >
+                            ×
+                          </button>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          class="row-more-btn"
-                          onClick={() =>
-                            onRemoveFromPlaylist(selectedPlaylist.id, entry.storedId)
-                          }
-                          aria-label={`${t.removeFromPlaylist}: ${v.title || m.title}`}
-                          title={t.removeFromPlaylist}
-                        >
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </svg>
-                        </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}

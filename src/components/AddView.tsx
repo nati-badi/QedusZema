@@ -6,7 +6,6 @@ import type {
   PublishProgress,
 } from "../types";
 import type { Strings } from "../i18n";
-import { computeDraftVersionStats } from "../utils/autoFormat";
 import { ActionSheet } from "./ActionSheet";
 import { confirmAction } from "./ConfirmDialog";
 import { useBackButton } from "../hooks/useBackButton";
@@ -271,11 +270,6 @@ export function AddView({
             {drafts.map((draft) => {
               const displayTitle = draft.title.trim() || t.untitledDraft;
               const isDelete = draft.kind === "delete";
-              const firstVersion = draft.versions[0];
-              const stats = firstVersion
-                ? computeDraftVersionStats(firstVersion)
-                : { length: "short" as const, lineCount: 0 };
-              const hasAudio = draft.versions.some((v) => v.audio !== null);
               const kindLabel = isDelete
                 ? t.draftKindDelete
                 : draft.mergedFromIds && draft.mergedFromIds.length > 0
@@ -322,15 +316,9 @@ export function AddView({
                     </div>
                     <div class="draft-row-meta">
                       {[
-                        !isDelete
-                          ? stats.length === "short"
-                            ? t.shortLabel
-                            : t.longLabel
-                          : null,
                         draft.versions.length > 1
                           ? t.versionsCount(draft.versions.length)
                           : null,
-                        hasAudio ? t.hasAudio : null,
                         formatDraftTime(draft.updatedAt),
                       ]
                         .filter(Boolean)

@@ -703,17 +703,6 @@ export function LyricsView({
                   <span>{thisTrackPlaying ? t.pause : t.play}</span>
                 </button>
               )}
-              {syncedCues && activeVersion.audio && (
-                <span class={`synced-badge ${isSyncHighlightActive ? "active" : ""}`}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 12h2" />
-                    <path d="M10 8v8" />
-                    <path d="M14 5v14" />
-                    <path d="M18 9v6" />
-                  </svg>
-                  <span>{t.syncedLyricsBadge}</span>
-                </span>
-              )}
             </div>
 
             {deleteError && (
