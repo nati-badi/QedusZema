@@ -26,6 +26,7 @@ import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { confirmAction } from "./ConfirmDialog";
 import type { PlayerState } from "../hooks/usePlayer";
 import { useBackButton } from "../hooks/useBackButton";
+import { haptic } from "../utils/haptics";
 
 interface MuzmurEditorProps {
   t: Strings;
@@ -111,8 +112,13 @@ export function MuzmurEditor({
   >(null);
   const [editingVerseIdx, setEditingVerseIdx] = useState<number | null>(null);
   const [draggingVerseIdx, setDraggingVerseIdx] = useState<number | null>(null);
-  const draggingVerseIdxRef = useRef<number | null>(null);
-  const verseRowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const verseDragStateRef = useRef<{
+    pointerId: number;
+    currentIdx: number;
+    anchorY: number;
+    offsetY: number;
+  } | null>(null);
+  const verseListRef = useRef<HTMLElement | null>(null);
   const [viewportStyle, setViewportStyle] = useState<{
     top: number;
     height: number;
@@ -307,42 +313,78 @@ export function MuzmurEditor({
   const handleVerseDragStart = (vIdx: number, e: PointerEvent) => {
     if (activeVersion.verses.length < 2) return;
     e.preventDefault();
+    e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setEditingVerseIdx(null);
-    draggingVerseIdxRef.current = vIdx;
+    verseDragStateRef.current = {
+      pointerId: e.pointerId,
+      currentIdx: vIdx,
+      anchorY: e.clientY,
+      offsetY: 0,
+    };
     setDraggingVerseIdx(vIdx);
+    haptic("light");
   };
 
   const handleVerseDragMove = (e: PointerEvent) => {
-    const currentIdx = draggingVerseIdxRef.current;
-    if (currentIdx === null) return;
-    const pointerY = e.clientY;
-    for (let i = 0; i < activeVersion.verses.length; i++) {
-      if (i === currentIdx) continue;
-      const row = verseRowRefs.current[i];
-      if (!row) continue;
-      const rect = row.getBoundingClientRect();
-      const midY = rect.top + rect.height / 2;
-      if (
-        (i < currentIdx && pointerY < midY) ||
-        (i > currentIdx && pointerY > midY)
-      ) {
-        const targetIdx = i;
-        updateActiveVersion((v) => {
-          const next = [...v.verses];
-          const [moved] = next.splice(currentIdx, 1);
-          next.splice(targetIdx, 0, moved);
-          return { ...v, verses: next };
-        });
-        draggingVerseIdxRef.current = targetIdx;
-        setDraggingVerseIdx(targetIdx);
+    const drag = verseDragStateRef.current;
+    const listEl = verseListRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !listEl) return;
+    e.stopPropagation();
+
+    const rows = Array.from(listEl.children) as HTMLElement[];
+    const currentRow = rows[drag.currentIdx];
+    let targetIdx = drag.currentIdx;
+
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i].getBoundingClientRect();
+      const top = i === drag.currentIdx ? rect.top - drag.offsetY : rect.top;
+      const midY = top + rows[i].offsetHeight / 2;
+      if (e.clientY < midY) {
+        targetIdx = i;
         break;
       }
+      targetIdx = i;
+    }
+
+    if (targetIdx !== drag.currentIdx && currentRow) {
+      const targetRow = rows[targetIdx];
+      if (targetRow) {
+        drag.anchorY += targetRow.offsetTop - currentRow.offsetTop;
+      }
+      const nextOffsetY = e.clientY - drag.anchorY;
+      drag.offsetY = nextOffsetY;
+      currentRow.style.transform = "";
+      const fromIdx = drag.currentIdx;
+      updateActiveVersion((v) => {
+        const next = [...v.verses];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(targetIdx, 0, moved);
+        return { ...v, verses: next };
+      });
+      drag.currentIdx = targetIdx;
+      setDraggingVerseIdx(targetIdx);
+      haptic("light");
+      return;
+    }
+
+    const offsetY = e.clientY - drag.anchorY;
+    drag.offsetY = offsetY;
+    if (currentRow) {
+      currentRow.style.transform = `translate3d(0, ${offsetY.toFixed(1)}px, 0) scale(1.025)`;
     }
   };
 
-  const handleVerseDragEnd = () => {
-    draggingVerseIdxRef.current = null;
+  const handleVerseDragEnd = (e: PointerEvent) => {
+    const drag = verseDragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const listEl = verseListRef.current;
+    if (listEl) {
+      const currentRow = listEl.children[drag.currentIdx] as HTMLElement | undefined;
+      if (currentRow) currentRow.style.transform = "";
+    }
+    verseDragStateRef.current = null;
     setDraggingVerseIdx(null);
   };
 
@@ -1502,7 +1544,10 @@ export function MuzmurEditor({
             </button>
           </div>
 
-          <section class="verses-grouped-sheet">
+          <section
+            ref={verseListRef}
+            class={`verses-grouped-sheet ${draggingVerseIdx !== null ? "is-dragging-active" : ""}`}
+          >
             {activeVersion.verses.map((verseText, vIdx) => {
               const isEditing = editingVerseIdx === vIdx;
               const isDragging = draggingVerseIdx === vIdx;
@@ -1516,10 +1561,14 @@ export function MuzmurEditor({
               return (
                 <div
                   key={vIdx}
-                  ref={(el) => {
-                    verseRowRefs.current[vIdx] = el;
-                  }}
                   class={`verse-sheet-row ${isEditing ? "is-editing" : ""} ${isDragging ? "is-dragging" : ""}`}
+                  style={
+                    isDragging
+                      ? {
+                          transform: `translate3d(0, ${(verseDragStateRef.current?.offsetY ?? 0).toFixed(1)}px, 0) scale(1.025)`,
+                        }
+                      : undefined
+                  }
                 >
                   {isEditing ? (
                     <>

@@ -571,6 +571,13 @@ export function usePlayer(muzmurs: Muzmur[], appName: string): PlayerState {
   }, [currentTrack, loadAndPlay]);
 
   const dismiss = useCallback(() => {
+    currentVersionIdRef.current = null;
+    lastSavedTimeRef.current = 0;
+    try {
+      localStorage.removeItem(STORAGE_LAST_PLAYBACK);
+    } catch {
+      // Ignore
+    }
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
