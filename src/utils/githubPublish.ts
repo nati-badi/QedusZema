@@ -681,7 +681,7 @@ export async function publishDraftsBatchToGitHub(params: {
   }
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
-    throw new Error("You are offline. Connect to the internet and tap Retry — your drafts are saved.");
+    throw new Error("You are offline. Connect to the internet and tap Try again — your drafts are saved.");
   }
 
   // Validate all non-delete drafts have a title and at least one version with lyrics
@@ -773,6 +773,7 @@ export async function publishDraftsBatchToGitHub(params: {
   // Collect all local audio blobs across all drafts in the batch
   const localAudioItems: {
     draftId: string;
+    draftTitle: string;
     version: MuzmurDraft["versions"][number];
     assignedId: string;
   }[] = [];
@@ -784,6 +785,7 @@ export async function publishDraftsBatchToGitHub(params: {
       if (v.audio?.source === "local") {
         localAudioItems.push({
           draftId: draft.id,
+          draftTitle: draft.title.trim(),
           version: v,
           assignedId: ids[idx],
         });
@@ -803,8 +805,12 @@ export async function publishDraftsBatchToGitHub(params: {
       const item = localAudioItems[i];
       const blob = await loadAudioBlob(item.draftId, item.version.id);
       if (!blob) {
+        const versionName = item.version.label || item.assignedId;
+        const targetDesc = item.draftTitle
+          ? `"${item.draftTitle}" (${versionName})`
+          : `"${versionName}"`;
         throw new Error(
-          `Could not find the recorded audio for "${item.version.label || item.assignedId}" on this phone. Re-attach the recording and try again.`
+          `Could not find the recorded audio for ${targetDesc} on this phone. Re-attach the recording and try again.`
         );
       }
 

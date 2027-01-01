@@ -1881,6 +1881,7 @@ export function MuzmurEditor({
               <button
                 type="button"
                 class="danger-link-btn"
+                disabled={publishing}
                 onClick={() => void handleRemoveRecording()}
               >
                 {t.removeRecording}

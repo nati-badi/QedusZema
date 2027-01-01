@@ -66,7 +66,7 @@ export function AddView({
   const [publishing, setPublishing] = useState(false);
   const [publishProgress, setPublishProgress] = useState<PublishProgress | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
-  const [lastAttemptedDrafts, setLastAttemptedDrafts] = useState<MuzmurDraft[]>([]);
+  const [lastAttemptedDraftIds, setLastAttemptedDraftIds] = useState<string[]>([]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -97,14 +97,14 @@ export function AddView({
   const runPublish = async (targets: MuzmurDraft[]) => {
     if (publishing || targets.length === 0) return;
     setPublishError(null);
-    setLastAttemptedDrafts(targets);
+    setLastAttemptedDraftIds(targets.map((d) => d.id));
     setPublishing(true);
     setPublishProgress({ stage: "checking", percent: 5 });
     try {
       await onPublishDrafts(targets, (p) => setPublishProgress(p));
       setSelectMode(false);
       setSelectedIds(new Set());
-      setLastAttemptedDrafts([]);
+      setLastAttemptedDraftIds([]);
     } catch (err) {
       setPublishError(
         err instanceof Error ? err.message : "Could not publish drafts."
@@ -131,6 +131,7 @@ export function AddView({
   };
 
   const selectedDrafts = drafts.filter((d) => selectedIds.has(d.id));
+  const retryDrafts = drafts.filter((d) => lastAttemptedDraftIds.includes(d.id));
 
   return (
     <main class="page-container add-page">
@@ -192,12 +193,12 @@ export function AddView({
           <p class="publish-error-message">{publishError}</p>
           <p class="publish-error-hint">{t.publishErrorHint}</p>
           <div class="publish-error-actions">
-            {lastAttemptedDrafts.length > 0 && (
+            {retryDrafts.length > 0 && (
               <button
                 type="button"
                 class="primary-btn compact"
                 disabled={!isOnline}
-                onClick={() => void runPublish(lastAttemptedDrafts)}
+                onClick={() => void runPublish(retryDrafts)}
               >
                 {t.retry}
               </button>
@@ -207,7 +208,7 @@ export function AddView({
               class="ghost-btn compact"
               onClick={() => setPublishError(null)}
             >
-              {t.cancel}
+              {t.dismiss}
             </button>
           </div>
         </section>
@@ -217,11 +218,10 @@ export function AddView({
       <section class="add-section">
         <div class="drafts-section-header">
           <h3 class="add-section-heading">{t.draftsHeading}</h3>
-          {drafts.length > 0 && (
+          {drafts.length > 0 && !publishing && (
             <button
               type="button"
               class="text-link-btn"
-              disabled={publishing}
               onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
             >
               {selectMode ? t.cancel : t.selectDrafts}

@@ -702,7 +702,7 @@ const en: Strings = {
   publishStageUploading: "Publishing…",
   publishStageDone: "Published! Updates will appear shortly.",
   publishSuccessBanner: (title) => `Published “${title}”. Students will see the update shortly when online.`,
-  publishErrorHint: "Your draft is still saved on this phone. Fix the issue and tap Retry.",
+  publishErrorHint: "Your draft is still saved on this phone. Fix the issue and tap Try again.",
   deleteMuzmur: "Delete",
   deletingMuzmur: "Deleting…",
   confirmDeleteMuzmur: (title) => `Permanently delete “${title}”?\n\nStudents will get this update automatically when online.`,
