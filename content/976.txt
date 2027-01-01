@@ -1,5 +1,6 @@
 title: አማን በአማን
 group: g063
+group-title: አማን በአማን (አማኑኤል)
 version: ቁ 5
 
 አማን በአማን /4/
