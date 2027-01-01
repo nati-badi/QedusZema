@@ -787,7 +787,7 @@ export function LyricsView({
 
             {activeVersion.translation && activeVersion.translation.length > 0 && (
               <section class="translation-box">
-                <h3 class="translation-heading">{t.translationHeading}</h3>
+                <h3 class="translation-heading">ትርጉም</h3>
                 {activeVersion.translation.map((line, i) => (
                   <p key={i} class="translation-line">
                     {line}

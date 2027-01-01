@@ -162,8 +162,8 @@
   --surface-subtle: #1D293B;
   --glass-bg: #0D131D;
   --glass-highlight: transparent;
-  --sky-fill: #5B7FA6;
-  --sky-text: #8FAFD4;
+  --sky-fill: #4A8FD6;
+  --sky-text: #6AAEFF;
   --on-sky: #F4F7FB;
   --red-accent: #C46A6E;
   --text: #EDF2F8;
@@ -177,7 +177,7 @@
   --nav-icon-muted: rgba(226, 236, 248, 0.54);
   --nav-icon-hover: rgba(237, 242, 248, 0.92);
   --nav-active-bg: #1D293B;
-  --nav-active-fg: #8FAFD4;
+  --nav-active-fg: #6AAEFF;
 }
 
 .theme-card-grid {
@@ -588,9 +588,18 @@ textarea {
 }
 
 .filter-pill.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .result-count {
@@ -723,8 +732,7 @@ textarea {
 }
 
 .muzmur-group-item:hover {
-  background: var(--surface-subtle);
-  border-radius: 12px;
+  background: transparent;
 }
 
 .muzmur-group-item .muzmur-row {
@@ -914,11 +922,18 @@ textarea {
 }
 
 .length-badge {
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 4px 10px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: var(--surface-subtle);
+  border: none;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
   color: var(--sky-text);
 }
 
@@ -1071,8 +1086,17 @@ textarea {
   padding: 12px 24px;
   border: none;
   border-radius: 14px;
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
   font-size: 0.98rem;
   font-weight: 700;
   cursor: pointer;
@@ -1087,8 +1111,17 @@ textarea {
   padding: 6px 14px;
   border: none;
   border-radius: 999px;
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
@@ -2002,9 +2035,18 @@ textarea {
 }
 
 .queue-mode-pill.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .queue-mode-one {
@@ -2363,9 +2405,18 @@ textarea {
 }
 
 .secondary-pill.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .spinner {
@@ -2460,9 +2511,18 @@ textarea {
 }
 
 .dl-action-btn.primary {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .dl-status-icon {
@@ -3031,11 +3091,12 @@ textarea {
 }
 
 .sheet-playlist-row:hover {
-  background: var(--surface-subtle);
+  background: transparent;
 }
 
 .sheet-playlist-row.checked {
-  background: color-mix(in srgb, var(--sky-fill) 10%, transparent);
+  background: transparent;
+  color: var(--sky-text);
 }
 
 .sheet-playlist-row.is-locked {
@@ -3174,8 +3235,17 @@ textarea {
 }
 
 .seg-btn.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .settings-summary {
@@ -3696,9 +3766,18 @@ textarea:focus-visible,
 }
 
 .version-tab.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .version-count-badge,
@@ -3706,16 +3785,24 @@ textarea:focus-visible,
 .melody-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 4px 10px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 3px 9px;
   border-radius: 999px;
+  border: none;
   background: var(--surface-subtle);
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .version-badge {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
   color: var(--sky-text);
 }
 
@@ -3919,7 +4006,8 @@ textarea:focus-visible,
 }
 
 .draft-row.is-selected {
-  background: color-mix(in srgb, var(--sky-fill) 10%, transparent);
+  background: transparent;
+  color: var(--sky-text);
 }
 
 .draft-row:last-child {
@@ -3927,7 +4015,7 @@ textarea:focus-visible,
 }
 
 .draft-row:hover {
-  background: var(--surface-subtle);
+  background: transparent;
 }
 
 .draft-row-main {
@@ -3964,18 +4052,28 @@ textarea:focus-visible,
 .meta-chip {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
+  font-size: 0.65rem;
   font-weight: 700;
-  padding: 2px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
   border: none;
   color: var(--sky-text);
   white-space: nowrap;
 }
 
 .draft-kind-badge.is-delete {
-  background: color-mix(in srgb, var(--red-accent) 14%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--red-accent) 20%, transparent),
+    color-mix(in srgb, var(--red-accent) 7%, transparent)
+  );
   color: var(--red-accent);
 }
 
@@ -4492,10 +4590,13 @@ textarea:focus-visible,
 .admin-status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.76rem;
+  border: none;
+  font-size: 0.65rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
 }
 
 .admin-status-badge.locked {
@@ -4504,8 +4605,12 @@ textarea:focus-visible,
 }
 
 .admin-status-badge.unlocked {
-  background: color-mix(in srgb, var(--sky-fill) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sky-fill) 30%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
+  border: none;
   color: var(--sky-text);
 }
 
@@ -5246,10 +5351,14 @@ textarea:focus-visible,
 }
 
 .action-menu-row:hover {
-  background: var(--surface-subtle);
+  background: transparent;
 }
 
 .action-menu-row.active {
+  color: var(--sky-text);
+}
+
+.action-menu-row.active .action-menu-detail {
   color: var(--sky-text);
 }
 
@@ -5286,6 +5395,193 @@ textarea:focus-visible,
   border: none;
   border-top: 1px solid var(--border);
   margin: 8px 0;
+}
+
+.player-picker-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.player-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.96rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.player-picker-row:hover {
+  background: transparent;
+}
+
+.player-picker-row.active {
+  background: transparent;
+  color: var(--sky-text);
+  font-weight: 600;
+}
+
+.player-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.player-picker-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.player-picker-row.active .player-picker-tag {
+  color: var(--sky-text);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
+}
+
+.player-picker-check {
+  flex-shrink: 0;
+  color: var(--sky-text);
+}
+
+.player-picker-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.player-picker-row.active .player-picker-trail {
+  color: var(--sky-text);
+}
+
+.player-picker-custom-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 10px;
+}
+
+.player-picker-custom-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 12px;
+  height: 42px;
+}
+
+.player-picker-custom-input-wrap:focus-within {
+  border-color: var(--sky-fill);
+}
+
+.player-picker-custom-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.96rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.player-picker-custom-unit {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.player-picker-custom-submit {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.player-picker-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.player-picker-toggle-row:hover {
+  background: transparent;
+}
+
+.player-switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.player-switch.on {
+  background: var(--sky-fill);
+  border-color: var(--sky-fill);
+}
+
+.player-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 160ms ease;
+}
+
+.player-switch.on .player-switch-thumb {
+  transform: translateX(18px);
 }
 
 .sheet-text-size-row {
@@ -5377,9 +5673,16 @@ textarea:focus-visible,
 }
 
 .filter-icon-chip.active {
-  background: rgba(212, 164, 76, 0.16);
-  border-color: var(--sky-fill);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 32%, transparent),
+    color-mix(in srgb, var(--sky-fill) 13%, transparent)
+  );
+  border-color: transparent;
   color: var(--sky-text);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 24%, transparent);
 }
 
 .filter-sheet-footer {
@@ -5418,12 +5721,20 @@ textarea:focus-visible,
   padding: 0 18px;
   border: none;
   border-radius: 14px;
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
   font-size: 0.94rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: none;
   transition: transform 0.12s ease, opacity 0.14s ease;
 }
 
@@ -5470,7 +5781,7 @@ textarea:focus-visible,
 }
 
 .settings-nav-row:hover {
-  background: var(--surface-subtle);
+  background: transparent;
 }
 
 .settings-nav-icon {
@@ -5941,17 +6252,23 @@ textarea:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 11px;
+  padding: 3px 9px;
   border-radius: 999px;
+  border: none;
   background: var(--surface-subtle);
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.65rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
 }
 
 .synced-badge.active {
-  background: rgba(212, 164, 76, 0.16);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 20%, transparent),
+    color-mix(in srgb, var(--sky-fill) 7%, transparent)
+  );
   color: var(--sky-text);
 }
 
@@ -6486,9 +6803,18 @@ textarea:focus-visible,
 }
 
 .appearance-font-pill.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
   border-color: transparent;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .text-size-picker {
@@ -6551,8 +6877,17 @@ textarea:focus-visible,
 }
 
 .text-size-seg-btn.active {
-  background: var(--sky-fill);
-  color: var(--on-sky);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sky-fill) 36%, transparent),
+    color-mix(in srgb, var(--sky-fill) 15%, transparent)
+  );
+  color: var(--sky-text);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sky-fill) 30%, transparent),
+    0 6px 20px color-mix(in srgb, var(--sky-fill) 14%, transparent);
 }
 
 .text-size-preview-box {
@@ -6841,7 +7176,7 @@ textarea:focus-visible,
 }
 
 .player-queue-item.active {
-  background: color-mix(in srgb, var(--sky-fill) 18%, transparent);
+  background: transparent;
   color: var(--sky-text);
   font-weight: 700;
 }

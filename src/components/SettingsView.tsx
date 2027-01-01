@@ -291,7 +291,7 @@ export function SettingsView({
                         label: t.themeMidnight,
                         bg: "#0D131D",
                         surface: "#1D293B",
-                        accent: "#5B7FA6",
+                        accent: "#4A8FD6",
                       },
                     ] as const
                   ).map(({ mode, label, bg, surface, accent }) => (

@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Strings } from "../i18n";
-import type { PlayerState } from "../hooks/usePlayer";
+import { PLAYBACK_SPEEDS, type PlayerState } from "../hooks/usePlayer";
 import { HoldSkipButton } from "./HoldSkipButton";
 import { formatTime } from "./MiniPlayer";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { QueueSheet } from "./QueueSheet";
+import { haptic } from "../utils/haptics";
+
+const SLEEP_PRESETS = [15, 30, 60] as const;
+type PlayerModal = null | "more" | "speed" | "sleep";
 
 const WAVE_BAR_COUNT = 36;
 
@@ -54,8 +58,15 @@ export function FullPlayer({
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [draggingSeek, setDraggingSeek] = useState(false);
   const [internalQueueOpen, setInternalQueueOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [activeModal, setActiveModal] = useState<PlayerModal>(null);
+  const [customSleepOpen, setCustomSleepOpen] = useState(false);
+  const [customSleepMinutes, setCustomSleepMinutes] = useState("20");
   const waveRef = useRef<HTMLDivElement | null>(null);
+
+  const closeAllModals = () => {
+    setActiveModal(null);
+    setCustomSleepOpen(false);
+  };
 
   const queueOpen = controlledQueueOpen ?? internalQueueOpen;
   const setQueueOpen = (next: boolean | ((prev: boolean) => boolean)) => {
@@ -75,7 +86,11 @@ export function FullPlayer({
   );
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setActiveModal(null);
+      setCustomSleepOpen(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
@@ -100,14 +115,26 @@ export function FullPlayer({
     queue,
     sleepTimerMode,
     sleepTimerRemainingSec,
+    sleepTimerFinishTrack,
   } = player;
+
+  const isCustomSleepActive =
+    typeof sleepTimerMode === "number" &&
+    !(SLEEP_PRESETS as readonly number[]).includes(sleepTimerMode);
 
   const sleepLabel =
     sleepTimerMode === "end-of-track"
-      ? "End"
+      ? "End of track"
       : sleepTimerRemainingSec !== null
       ? formatTime(sleepTimerRemainingSec)
-      : "Sleep";
+      : t.toggleOff;
+
+  const sleepSubtitle =
+    sleepTimerMode === "end-of-track"
+      ? "Stops when this mezmur ends"
+      : sleepTimerRemainingSec !== null
+      ? `${formatTime(sleepTimerRemainingSec)} remaining`
+      : undefined;
 
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
   const headIndex = duration > 0 ? Math.min(WAVE_BAR_COUNT - 1, Math.floor(progressRatio * WAVE_BAR_COUNT)) : -1;
@@ -163,10 +190,10 @@ export function FullPlayer({
         <button
           type="button"
           class="sheet-icon-btn full-player-more-btn"
-          onClick={() => setMoreOpen(true)}
+          onClick={() => setActiveModal("more")}
           aria-label={t.playerMoreOptions}
           aria-haspopup="menu"
-          aria-expanded={moreOpen}
+          aria-expanded={activeModal !== null}
         >
           <svg
             width="22"
@@ -443,11 +470,11 @@ export function FullPlayer({
         )}
 
         <ActionSheet
-          isOpen={moreOpen}
+          isOpen={activeModal === "more"}
           title={currentTrack.title}
           subtitle={currentTrack.versionLabel || undefined}
           closeLabel={t.done}
-          onClose={() => setMoreOpen(false)}
+          onClose={closeAllModals}
           items={
             [
               {
@@ -474,7 +501,7 @@ export function FullPlayer({
                     <polyline points="12 6 12 12 16 14" />
                   </svg>
                 ),
-                onClick: player.cycleSpeed,
+                onClick: () => setActiveModal("speed"),
               },
               {
                 id: "sleep",
@@ -486,11 +513,242 @@ export function FullPlayer({
                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                   </svg>
                 ),
-                onClick: player.cycleSleepTimer,
+                onClick: () => {
+                  setCustomSleepOpen(false);
+                  setActiveModal("sleep");
+                },
               },
             ] satisfies ActionSheetItem[]
           }
         />
+
+        <ActionSheet
+          isOpen={activeModal === "speed"}
+          title={t.speedLabel}
+          closeLabel={t.done}
+          onClose={closeAllModals}
+        >
+          <ul class="player-picker-list" role="radiogroup" aria-label={t.speedLabel}>
+            {PLAYBACK_SPEEDS.map((opt) => {
+              const isSelected = speed === opt;
+              const label = Number.isInteger(opt) ? `${opt.toFixed(1)}x` : `${opt}x`;
+              return (
+                <li key={opt}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    class={`player-picker-row ${isSelected ? "active" : ""}`}
+                    onClick={() => {
+                      haptic("light");
+                      player.setPlaybackSpeed(opt);
+                      closeAllModals();
+                    }}
+                  >
+                    <span class="player-picker-label">
+                      {label}
+                      {opt === 1 && (
+                        <span class="player-picker-tag">Default</span>
+                      )}
+                    </span>
+                    {isSelected && (
+                      <svg
+                        class="player-picker-check"
+                        width="19"
+                        height="19"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </ActionSheet>
+
+        <ActionSheet
+          isOpen={activeModal === "sleep"}
+          title="Sleep timer"
+          subtitle={sleepSubtitle}
+          closeLabel={t.done}
+          onClose={closeAllModals}
+        >
+          <ul class="player-picker-list" role="radiogroup" aria-label="Sleep timer">
+            <li>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={sleepTimerMode === null}
+                class={`player-picker-row ${sleepTimerMode === null ? "active" : ""}`}
+                onClick={() => {
+                  haptic("light");
+                  player.setSleepTimer(null);
+                  closeAllModals();
+                }}
+              >
+                <span class="player-picker-label">Turn off</span>
+                {sleepTimerMode === null && (
+                  <svg
+                    class="player-picker-check"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
+              </button>
+            </li>
+
+            {SLEEP_PRESETS.map((mins) => {
+              const isSelected = sleepTimerMode === mins;
+              return (
+                <li key={mins}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    class={`player-picker-row ${isSelected ? "active" : ""}`}
+                    onClick={() => {
+                      haptic("light");
+                      player.setSleepTimer(mins);
+                      closeAllModals();
+                    }}
+                  >
+                    <span class="player-picker-label">{mins} minutes</span>
+                    {isSelected && (
+                      <svg
+                        class="player-picker-check"
+                        width="19"
+                        height="19"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+
+            <li>
+              <button
+                type="button"
+                class={`player-picker-row ${isCustomSleepActive ? "active" : ""}`}
+                aria-expanded={customSleepOpen}
+                onClick={() => {
+                  haptic("light");
+                  if (isCustomSleepActive && typeof sleepTimerMode === "number") {
+                    setCustomSleepMinutes(String(sleepTimerMode));
+                  }
+                  setCustomSleepOpen((prev) => !prev);
+                }}
+              >
+                <span class="player-picker-label">Custom</span>
+                <span class="player-picker-trail">
+                  {isCustomSleepActive ? `${sleepTimerMode} min` : "Set"}
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points={customSleepOpen ? "6 9 12 15 18 9" : "9 6 15 12 9 18"} />
+                  </svg>
+                </span>
+              </button>
+
+              {customSleepOpen && (
+                <form
+                  class="player-picker-custom-panel"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = Number(customSleepMinutes);
+                    if (Number.isFinite(parsed) && parsed >= 1) {
+                      haptic("light");
+                      player.setSleepTimer(parsed);
+                      closeAllModals();
+                    }
+                  }}
+                >
+                  <div class="player-picker-custom-input-wrap">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={480}
+                      class="player-picker-custom-input"
+                      value={customSleepMinutes}
+                      onInput={(e) =>
+                        setCustomSleepMinutes(
+                          (e.currentTarget as HTMLInputElement).value
+                        )
+                      }
+                      aria-label="Custom sleep timer minutes"
+                    />
+                    <span class="player-picker-custom-unit">min</span>
+                  </div>
+                  <button
+                    type="submit"
+                    class="primary-btn player-picker-custom-submit"
+                    disabled={
+                      !Number.isFinite(Number(customSleepMinutes)) ||
+                      Number(customSleepMinutes) < 1
+                    }
+                  >
+                    Set
+                  </button>
+                </form>
+              )}
+            </li>
+          </ul>
+
+          <hr class="action-menu-divider" />
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={sleepTimerFinishTrack}
+            class="player-picker-toggle-row"
+            onClick={() => {
+              haptic("light");
+              player.toggleSleepTimerFinishTrack();
+            }}
+          >
+            <span class="player-picker-label">Finish current track</span>
+            <span
+              class={`player-switch ${sleepTimerFinishTrack ? "on" : ""}`}
+              aria-hidden="true"
+            >
+              <span class="player-switch-thumb" />
+            </span>
+          </button>
+        </ActionSheet>
     </>
   );
 
